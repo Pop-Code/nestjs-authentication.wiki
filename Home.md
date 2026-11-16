@@ -1,15 +1,54 @@
 # nestjs-authentication
 
-nestjs-authentication adds authentication to a [NestJS](https://nestjs.com) application, loads the users from several sources, and works on every transport. The [passport](https://www.passportjs.org) strategies work too, but passport is optional.
+Authentication for [NestJS](https://nestjs.com) 12. Log users in with an email and a password, a token or a session, protect routes with a decorator, and read the current user anywhere. Your users keep their own shape, and it works the same on http (express, fastify), GraphQL, websockets and microservices. [passport](https://www.passportjs.org) strategies (Google, GitHub, SAML...) work too, but passport is optional.
 
-- **`AuthGuard`**: global with `@Auth()` / `@Public()`, or per route; tries one or more strategies in order, optionally from the session first
-- **Strategies**: native `jwt` (jsonwebtoken, JWKS with jwks-rsa), `emailpassword` and `session`, your own (`AuthStrategy`), and any passport strategy by name
-- **Scopes**: `@RequireScopes()` from the token claims or your roles, and the list of the scopes of the application
-- **Auth providers** per **namespace**: the users of each namespace (`default`, `admin`, `api`...) are loaded by their own provider, from a database, an api or the memory
-- **Sessions**: the user is stored in the session as a small payload, and loaded back on each request
-- **Encryptor**: checks the passwords: scrypt built in, migration of legacy values on login, or your own (bcrypt, argon2...)
-- **Every transport**: http (express, fastify), GraphQL (queries, mutations, subscriptions), websockets (socket.io, ws) and microservices
-- **Auth context**: `@CurrentUser()`, `@CurrentAuth()`, and the `AuthContextService` in any service
+```ts
+@Controller('orders')
+export class OrderController {
+    @Get()
+    @Auth() // a valid token, or 401
+    @RequireScopes('orders:read')
+    list(@CurrentUser() user: User) {}
+}
+```
+
+## Where to start
+
+**New here?** Follow [Getting started](Getting-Started): in a few minutes you have register, login and a protected route.
+
+**Looking for something specific?**
+
+| I want to...                                                      | Read                                             |
+| ----------------------------------------------------------------- | ------------------------------------------------ |
+| protect routes, make some public, return 401 instead of 403       | [Protect routes](Guard)                          |
+| load my users from my database, have users and admins             | [Users](Auth-Providers)                          |
+| hash passwords, migrate old hashes, use bcrypt or argon2          | [Passwords](Encryptor)                           |
+| issue tokens, or accept the tokens of Auth0, Cognito, Keycloak... | [Tokens (JWT)](JWT)                              |
+| log users in with a cookie (a web app)                            | [Sessions](Sessions)                             |
+| check permissions or roles                                        | [Scopes and roles](Scopes)                       |
+| add API keys, "Sign in with Google", or any passport strategy     | [Strategies](Strategies)                         |
+| protect GraphQL resolvers, websocket gateways, microservices      | [GraphQL, websockets, microservices](Transports) |
+| get the current user in a service or a job                        | [The current user](Auth-Context)                 |
+| test my routes and services                                       | [Testing](Testing)                               |
+| see every option                                                  | [Configuration](Configuration)                   |
+| upgrade from 0.4                                                  | [Upgrading](Upgrading)                           |
+
+## How it works
+
+```
+request ─► AuthGuard ─► strategies, in order: jwt, emailpassword, session, yours, passport...
+                            │ credentials (token, password, session, API key...)
+                            ▼
+                        auth provider of the namespace ─► your functions: findById, findByEmail...
+                            │ the user                    the encryptor checks the password
+                            ▼
+                        @CurrentUser(), AuthContextService, scopes
+```
+
+1. The **guard** runs on the routes with `@Auth()`. It tries the **strategies** until one authenticates the request.
+2. A **strategy** reads the credentials: a token, a session, an email and a password, an API key...
+3. The **auth provider** of the user's **namespace** (`default`, `admin`...) loads the user with your functions, and checks the password with the **encryptor**.
+4. The user is available with `@CurrentUser()` and the `AuthContextService`, with its **scopes**.
 
 ## Requirements
 
@@ -18,18 +57,12 @@ nestjs-authentication adds authentication to a [NestJS](https://nestjs.com) appl
 | 0.5.x                 | 12     | optional (0.6, 0.7)      | >= 22.12 |
 | 0.4.x                 | 8      | 0.5 + @nestjs/passport 8 | >= 14    |
 
-## Guides
+## Links
 
-1. [Getting started](Getting-Started): install, configure, log in a user
-2. [Auth providers](Auth-Providers): namespaces, user providers, your own provider
-3. [Guard](Guard): the global guard and the decorators, options, errors, defaults
-4. [Strategies](Strategies): the built-in ones, your own, passport strategies
-5. [Scopes](Scopes): require scopes, granted scopes, list the scopes
-6. [Transports](Transports): GraphQL (subscriptions), websockets, microservices, fastify, your own
-7. [Auth context](Auth-Context): `@CurrentUser()`, `AuthContextService`, jobs and tests
-8. [Sessions](Sessions): express-session, the serializer, logout
-9. [JWT](JWT): configure, sign and verify tokens
-10. [Encryptor](Encryptor): scrypt, migrating legacy passwords, bcrypt / argon2
-11. [Upgrading](Upgrading) from 0.4
+- [API reference](https://pop-code.github.io/nestjs-authentication)
+- [Changelog](https://github.com/Pop-Code/nestjs-authentication/blob/master/CHANGELOG.md)
+- [Issues](https://github.com/Pop-Code/nestjs-authentication/issues)
 
-The full API reference is generated with typedoc: <https://pop-code.github.io/nestjs-authentication>.
+---
+
+**Next:** [Getting started](Getting-Started)

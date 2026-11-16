@@ -1,117 +1,117 @@
-# Guard
+# Protect routes
 
-`AuthGuard` authenticates the request with the [strategies](Strategies) and checks the [scopes](Scopes). Use it in two ways.
+The `AuthGuard` authenticates the requests with the [strategies](Strategies) and checks the [scopes](Scopes). The `AuthModule` registers it as a global guard: you configure the routes with decorators, without `@UseGuards()`.
 
-## Global guard and decorators (recommended)
+## Decorators
 
-The `AuthModule` registers `AuthGuard` as a global guard. Configure the routes with decorators, no `@UseGuards()`:
+| Decorator                 | On                  | Effect                                                                                     |
+| ------------------------- | ------------------- | ------------------------------------------------------------------------------------------ |
+| `@Auth(options?)`         | a class or a method | authenticates the route; without options, uses the `defaults` of the module                |
+| `@Public()`               | a class or a method | authenticates the request if it has credentials (so `@CurrentUser()` works), never rejects |
+| `@RequireScopes(...)`     | a class or a method | requires an authenticated request with all the scopes, see [Scopes](Scopes)                |
+| `@RequireAnyScope(...)`   | a class or a method | requires an authenticated request with one of the scopes                                   |
+| `@CurrentUser(property?)` | a parameter         | the authenticated user (or one of its properties), `undefined` if not authenticated        |
+| `@CurrentAuth()`          | a parameter         | the [auth context](Auth-Context): user, strategy, namespace, scopes                        |
+
+A route without any of the first four decorators is not handled by the guard, unless `globalGuard: true`.
+
+## Defaults
+
+Configure what `@Auth()` does once, in the module:
 
 ```ts
 AuthModule.forRoot({
-    jwt: { secretOrKey: process.env.JWT_SECRET },
-    // the options of @Auth() when it has none
-    defaults: { strategies: { jwt: {} }, fromSession: true, required: true, exceptionFactory: unauthorized() },
+    jwt: { secretOrKey: process.env.JWT_SECRET, algorithms: ['HS256'] },
+    defaults: {
+        strategies: { jwt: {} }, // a bearer token
+        fromSession: true, // or the session
+        required: true, // reject the others...
+        exceptionFactory: unauthorized({ challenge: 'Bearer' }), // ...with a 401
+    },
 });
+```
 
+The options of `@Auth()` on a class override the defaults, and the ones on a method override the class. `strategies` replaces the strategies; the other options are merged:
+
+```ts
 @Auth() // the defaults
 @Controller('orders')
 export class OrderController {
     @Get()
-    list() {}
+    list() {} // the defaults
 
-    @Get('public')
-    @Public() // authenticates if possible, never rejects
-    publicList(@CurrentUser() user?: User) {}
+    @Get('catalog')
+    @Public() // anyone; @CurrentUser() is set when there is a token
+    catalog(@CurrentUser() user?: User) {}
 
     @Post('import')
-    @Auth({ strategies: { apikey: {} } }) // overrides the class
+    @Auth({ strategies: { apikey: {} } }) // an API key, still required, still 401
     import() {}
 }
 ```
 
-- `@Auth(options)` on a class or a method: the options of the method override the ones of the class, which override the `defaults`.
-- `@Public()`: the request is authenticated when it has credentials (so `@CurrentUser()` works), but never rejected.
-- `@RequireScopes()` / `@RequireAnyScope()`: see [Scopes](Scopes).
-- The global guard does nothing on a route without these decorators, unless `globalGuard: true`: then all the routes use the `defaults` (opt out with `@Public()`).
+### Protect every route
 
-It works on controllers, GraphQL resolvers and websocket gateways.
-
-## Per route
+With `globalGuard: true`, every route uses the `defaults`, and `@Public()` opts out:
 
 ```ts
-@UseGuards(new AuthGuard({ strategies: { jwt: {} }, fromSession: true, required: true }))
+AuthModule.forRoot({ globalGuard: true, defaults: { strategies: { jwt: {} }, required: true } });
+
+@Controller()
+export class HealthController {
+    @Get('health')
+    @Public()
+    health() {}
+}
 ```
 
 ## Options
 
-| Option        | Description                                                                                                                                 |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `strategies`  | the [strategies](Strategies) to try, in order, with their options (`session`, `keepSessionInfo`, `scope`, and the options of each strategy) |
-| `fromSession` | restores the user from the session first (requires a session middleware, see [Sessions](Sessions))                                          |
-| `required`    | `true`: rejects the requests that are not authenticated (403). `false` (default): they go through without a user                            |
+| Option                  | Description                                                                                          |
+| ----------------------- | ---------------------------------------------------------------------------------------------------- |
+| `strategies`            | the strategies to try, in order, with their options: `{ jwt: {}, emailpassword: { session: true } }` |
+| `fromSession`           | tries the user of the session first, see [Sessions](Sessions)                                        |
+| `required`              | rejects the requests that are not authenticated. Default `false`: they go through without a user     |
+| `exceptionFactory`      | the error of a rejected request. Default: 403 Forbidden. `unauthorized()` gives a 401                |
+| `scopeExceptionFactory` | the error when the scopes are missing. Default: 403 `Insufficient scope`                             |
+| `transports`            | [transports](Transports#your-own-transport) for this guard only                                      |
 
-The first strategy that authenticates the request wins: `request.user` and the [auth context](Auth-Context) are set and the next ones are not tried.
+The options of a strategy: `session: true` stores the user in the session (a login), `keepSessionInfo`, `scope` (OAuth scopes), and the options of the strategy itself.
 
-The guard works on http (express, fastify), GraphQL (including subscriptions), websockets and microservices: see [Transports](Transports).
-
-The strategy options default to `session: false`. Set `session: true` to store the user in the session (typically on a login route):
-
-```ts
-// login: stores the user in the session
-@UseGuards(new AuthGuard({ strategies: { emailpassword: { session: true } }, required: true }))
-
-// optional authentication: request.user is set when the session has a user
-@UseGuards(new AuthGuard({ strategies: {}, fromSession: true }))
-
-// session cookie, or bearer token
-@UseGuards(new AuthGuard({ strategies: { jwt: {} }, fromSession: true, required: true }))
-
-// email/password or token on the same route
-@UseGuards(new AuthGuard({ strategies: { emailpassword: {}, jwt: {} }, required: true }))
-```
-
-Your own strategies and any passport strategy work the same way, see [Strategies](Strategies).
-
-## Auth info
-
-The auth info of each strategy is set in `request.authInfo[strategyName]`. The built-in strategies return the namespace:
-
-```ts
-req.authInfo; // { emailpassword: { namespace: 'default' } }
-```
-
-## Scopes
-
-See [Scopes](Scopes): `@RequireScopes()`, the granted scopes, and `AuthScopes` to list the scopes of the application.
+The first strategy that authenticates the request wins. Its auth info is in `request.authInfo[strategyName]`.
 
 ## Errors
 
-- a strategy error (e.g. the namespace does not exist: `NotFoundException`) is thrown by the guard
-- `fromSession` without a session middleware throws `Login sessions require session support`
-- a context other than http or GraphQL throws a `NotImplementedException`
+| Situation                                                          | Default response                                               |
+| ------------------------------------------------------------------ | -------------------------------------------------------------- |
+| `required` and no strategy authenticated the request               | 403 Forbidden, or the `exceptionFactory` error                 |
+| authenticated, but without the required scopes                     | 403 `Insufficient scope`, or the `scopeExceptionFactory` error |
+| the namespace of the request does not exist (`?namespace=unknown`) | 404                                                            |
+| a strategy fails (database down...)                                | the error (500)                                                |
+| `fromSession` without a session middleware                         | 500 `Login sessions require session support`                   |
 
-## GraphQL
+A 401 is the right status for a request without valid credentials, so most applications set `exceptionFactory: unauthorized()`. With `challenge`, the response has a `WWW-Authenticate` header. On websockets and microservices, the errors are converted to a `WsException` / `RpcException`.
 
-The guard reads `req` and `res` from the GraphQL context (third resolver argument). Return them from the context factory:
+Write your own factory: `(context, transport) => Error`.
 
-```ts
-GraphQLModule.forRoot<ApolloDriverConfig>({
-    driver: ApolloDriver,
-    context: ({ req, res }) => ({ req, res }),
-});
-```
+## Per route, without decorators
 
-## Extend the guard
-
-The methods are `protected` or public, so you can override them, e.g. to throw a 401:
+You can also create a guard per route. It does not use the `defaults`:
 
 ```ts
-export class UnauthorizedGuard extends AuthGuard {
-    async canActivate(context: ExecutionContext) {
-        if (!(await super.canActivate(context))) {
-            throw new UnauthorizedException();
-        }
-        return true;
-    }
-}
+@UseGuards(new AuthGuard({ strategies: { jwt: {} }, required: true }))
 ```
+
+`AuthGuard.withDefaults()` returns a guard class with your defaults:
+
+```ts
+export const ApiGuard = AuthGuard.withDefaults({ strategies: { jwt: {} }, required: true, exceptionFactory: unauthorized() });
+
+@UseGuards(new ApiGuard())
+```
+
+The decorators are recommended: the routes are easier to read, and [`AuthScopes`](Scopes#list-the-scopes-of-the-application) lists their scopes.
+
+---
+
+**Previous:** [Getting started](Getting-Started) · **Next:** [Users](Auth-Providers)

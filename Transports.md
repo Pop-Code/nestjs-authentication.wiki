@@ -1,4 +1,4 @@
-# Transports
+# GraphQL, websockets, microservices
 
 The same guard and the same strategies work on every transport. A **transport** turns the execution context into the request the strategies read (`headers`, `query`, `body`, `session`):
 
@@ -13,7 +13,7 @@ The user is set on that request, so all the guards, decorators and resolvers of 
 
 ## http (express, fastify)
 
-Nothing to do, with express or fastify. Login sessions (`fromSession`, `session: true`) are tested with express and express-session.
+Nothing to do, with express or fastify. [Sessions](Sessions) use express-session, with the express adapter.
 
 ## GraphQL
 
@@ -32,15 +32,15 @@ GraphQLModule.forRoot<ApolloDriverConfig>({
 @Resolver()
 export class MeResolver {
     @Query(() => User)
-    @UseGuards(new AuthGuard({ strategies: { jwt: {} }, required: true }))
+    @Auth({ strategies: { jwt: {} }, required: true })
     me(@CurrentUser() user: User) {
         return user;
     }
 
     @Subscription(() => Notification)
-    @UseGuards(new AuthGuard({ strategies: { jwt: {} }, required: true }))
+    @Auth({ strategies: { jwt: {} }, required: true })
     notifications(@CurrentUser() user: User) {
-        return this.pubSub.asyncIterableIterator(`notifications.${user._id}`);
+        return this.pubSub.asyncIterableIterator(`notifications.${user.id}`);
     }
 }
 ```
@@ -61,7 +61,7 @@ createClient({ url: 'ws://localhost:3000/graphql', connectionParams: { authoriza
 @WebSocketGateway()
 export class EventsGateway {
     @SubscribeMessage('me')
-    @UseGuards(new AuthGuard({ strategies: { jwt: {} }, required: true }))
+    @Auth({ strategies: { jwt: {} }, required: true })
     me(@CurrentUser() user: User) {
         return user;
     }
@@ -102,7 +102,7 @@ The guard runs on each message; the request is built once per connection.
 
 ```ts
 @MessagePattern('orders.list')
-@UseGuards(new AuthGuard({ strategies: { jwt: {} }, required: true, exceptionFactory: unauthorized() }))
+@Auth({ strategies: { jwt: {} }, required: true, exceptionFactory: unauthorized() })
 list(@CurrentUser() user: User) {}
 ```
 
@@ -114,7 +114,7 @@ client.send('orders.list', { headers: { authorization: `Bearer ${token}` }, page
 
 ## Errors
 
-When a `required` request is not authenticated, the guard returns `false`, and NestJS throws a 403 converted for the transport (`WsException`, `RpcException`, GraphQL error). Use `exceptionFactory` for another error, e.g. `unauthorized()` for a 401 (see [Guard](Guard#errors)).
+When a `required` request is not authenticated, NestJS throws a 403, converted for the transport (`WsException`, `RpcException`, GraphQL error). Use `exceptionFactory` for another error, e.g. `unauthorized()` for a 401 (see [Protect routes](Guard#errors)).
 
 ## Your own transport
 
@@ -128,7 +128,11 @@ const queueTransport: AuthTransport = {
 };
 
 AuthModule.forRoot({ transports: [queueTransport] });
-// or for one guard: new AuthGuard({ strategies: { jwt: {} }, transports: [queueTransport] })
+// or for one route: @Auth({ strategies: { jwt: {} }, transports: [queueTransport] })
 ```
 
 `getRequest()` must return the same object for the same request: cache it (see `RequestCache`).
+
+---
+
+**Previous:** [Strategies](Strategies) · **Next:** [The current user](Auth-Context)

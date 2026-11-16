@@ -1,13 +1,14 @@
-# Auth context
+# The current user
 
-When the guard authenticates a request, it sets an **auth context**:
+When the guard authenticates a request, it sets its **auth context**:
 
 ```ts
 interface AuthContext<User> {
     user: User;
-    strategy: string; // 'jwt', 'emailpassword', ... or 'session'
-    namespace?: string; // the namespace of the auth provider
-    info?: unknown; // the auth info of the strategy
+    strategy: string; // 'jwt', 'emailpassword', 'session', 'apikey'...
+    namespace?: string; // the namespace of the user
+    scopes?: string[]; // its scopes
+    info?: unknown; // the info of the strategy (e.g. the token payload)
     transport: string; // 'http', 'graphql', 'ws', 'rpc'
 }
 ```
@@ -16,15 +17,15 @@ interface AuthContext<User> {
 
 ```ts
 @Get('me')
-@UseGuards(new AuthGuard({ strategies: { jwt: {} }, required: true }))
+@Auth()
 me(@CurrentUser() user: User, @CurrentUser('email') email: string, @CurrentAuth() auth: AuthContext<User>) {}
 ```
 
-The decorators work on every [transport](Transports). They return `undefined` when the request is not authenticated (a guard that is not `required`).
+They return `undefined` when the request is not authenticated (a `@Public()` route, or one that is not `required`).
 
 ## In services
 
-`AuthContextService` returns the auth context of the current request anywhere, without request scoped providers:
+`AuthContextService` returns the auth context of the current request in any service, without request scoped providers:
 
 ```ts
 @Injectable()
@@ -32,8 +33,8 @@ export class OrderService {
     constructor(private readonly auth: AuthContextService<User>) {}
 
     async create(input: CreateOrder) {
-        const user = this.auth.getUserOrFail(); // UnauthorizedException if not authenticated
-        return await this.orders.insert({ ...input, ownerId: user._id });
+        const user = this.auth.getUserOrFail(); // a 401 if the request is not authenticated
+        return await this.orders.insert({ ...input, ownerId: user.id });
     }
 }
 ```
@@ -45,14 +46,18 @@ export class OrderService {
 | `getUserOrFail()`   | the user, or throws an `UnauthorizedException` |
 | `isAuthenticated()` | `true` if the request is authenticated         |
 
-It uses Node's `AsyncLocalStorage`: the `AuthContextInterceptor`, registered globally by the module, runs each handler in its auth context. Disable it with `AuthModule.forRoot({ context: false })` (the decorators keep working).
+It works on every transport, and after any `await`: it uses Node's `AsyncLocalStorage`, set by the `AuthContextInterceptor` that the module registers globally. Disable the interceptor with the `context: false` module option (the decorators keep working).
 
-The functions `getAuthContext()` and `runWithAuthContext()` do the same without injection.
+`getAuthContext()` does the same without injection.
 
-## Jobs and tests
+## Jobs and scripts
 
-Run code as a user with `runWithAuthContext()`, e.g. a queue job or a unit test of a service:
+Code that runs outside of a request (a queue job, a cron, a script) can run as a user:
 
 ```ts
 await runWithAuthContext({ user, strategy: 'job', transport: 'queue' }, () => orderService.create(input));
 ```
+
+---
+
+**Previous:** [GraphQL, websockets, microservices](Transports) · **Next:** [Testing](Testing)

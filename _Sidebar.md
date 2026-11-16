@@ -1,13 +1,24 @@
+**Start**
+
 - [Home](Home)
 - [Getting started](Getting-Started)
-- [Auth providers](Auth-Providers)
-- [Guard](Guard)
-- [Strategies](Strategies)
-- [Scopes](Scopes)
-- [Transports](Transports)
-- [Auth context](Auth-Context)
+
+**Guides**
+
+- [Protect routes](Guard)
+- [Users](Auth-Providers)
+- [Passwords](Encryptor)
+- [Tokens (JWT)](JWT)
 - [Sessions](Sessions)
-- [JWT](JWT)
-- [Encryptor](Encryptor)
-- [Upgrading](Upgrading)
+- [Scopes and roles](Scopes)
+- [Strategies](Strategies)
+- [GraphQL, websockets, microservices](Transports)
+- [The current user](Auth-Context)
+- [Testing](Testing)
+
+**Reference**
+
+- [Configuration](Configuration)
+- [Upgrading from 0.4](Upgrading)
 - [API reference](https://pop-code.github.io/nestjs-authentication)
+- [Changelog](https://github.com/Pop-Code/nestjs-authentication/blob/master/CHANGELOG.md)

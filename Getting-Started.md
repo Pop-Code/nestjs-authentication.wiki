@@ -1,145 +1,223 @@
 # Getting started
 
-## Install
+You will build a small API where users **register**, **log in** to get a token, and call a **protected route**. The users are kept in memory, so you can run it without a database; the last step shows where your database goes.
+
+The complete code of this page runs in the test suite of the library ([getting-started.e2e.spec.ts](https://github.com/Pop-Code/nestjs-authentication/blob/master/test/e2e/getting-started.e2e.spec.ts)), so it stays correct.
+
+## 1. Install
+
+In a NestJS 12 application:
 
 ```bash
 npm install nestjs-authentication
-# for login sessions
-npm install express-session
-# optional: passport strategies (OAuth providers, SAML, LDAP...)
-npm install passport
 ```
 
-`@nestjs/common` and `@nestjs/core` are peer dependencies. passport is optional: the built-in strategies do not use it.
+That's all: the built-in strategies do not need passport.
 
-## Configure the module
+## 2. Your user
 
-Configure the module once, in the root module. It is global.
+Your user can have any shape. Here, an id, an email and a password hash:
+
+```ts
+// users/user.ts
+export class User {
+    constructor(
+        public id: string,
+        public email: string,
+        public passwordHash: string,
+    ) {}
+}
+```
+
+## 3. A users service
+
+It creates and finds the users. The passwords are hashed with the **encryptor** of the module (configured in step 4), injected with `@InjectEncryptor()`:
+
+```ts
+// users/users.service.ts
+import { Injectable } from '@nestjs/common';
+import { randomUUID } from 'crypto';
+import { IEncryptor, InjectEncryptor } from 'nestjs-authentication';
+
+import { User } from './user';
+
+@Injectable()
+export class UsersService {
+    private readonly users = new Map<string, User>();
+
+    constructor(@InjectEncryptor() private readonly encryptor: IEncryptor) {}
+
+    async register(email: string, password: string): Promise<User> {
+        const user = new User(randomUUID(), email, await this.encryptor.encrypt(password));
+        this.users.set(user.id, user);
+        return user;
+    }
+
+    async findById(id: string): Promise<User | undefined> {
+        return this.users.get(id);
+    }
+
+    async findByEmail(email: string): Promise<User | undefined> {
+        return [...this.users.values()].find((user) => user.email === email);
+    }
+}
+```
+
+```ts
+// users/users.module.ts
+import { Module } from '@nestjs/common';
+
+import { UsersService } from './users.service';
+
+@Module({
+    providers: [UsersService],
+    exports: [UsersService],
+})
+export class UsersModule {}
+```
+
+## 4. Configure the module
 
 ```ts
 // app.module.ts
 import { Module } from '@nestjs/common';
-import { ConfigModule, ConfigService } from '@nestjs/config';
-import { AuthModule, ExtractJwt, ScryptEncryptor } from 'nestjs-authentication';
+import {
+    AuthModule,
+    EmailPasswordAuthProvider,
+    ENCRYPTOR,
+    IEncryptor,
+    ScryptEncryptor,
+    unauthorized,
+} from 'nestjs-authentication';
+
+import { AuthController } from './auth.controller';
+import { User } from './users/user';
+import { UsersModule } from './users/users.module';
+import { UsersService } from './users/users.service';
 
 @Module({
     imports: [
-        AuthModule.forRootAsync({
-            imports: [ConfigModule],
-            inject: [ConfigService],
-            useFactory: (config: ConfigService) => ({
-                // hashes and checks the passwords (see Encryptor)
-                encryptor: new ScryptEncryptor(),
-                // optional: enables the jwt strategy
-                jwt: {
-                    secretOrKey: config.getOrThrow('JWT_SECRET'),
-                    jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
-                },
-            }),
+        AuthModule.forRoot({
+            // hashes and checks the passwords
+            encryptor: new ScryptEncryptor(),
+            // signs and verifies the tokens
+            jwt: { secretOrKey: process.env.JWT_SECRET ?? 'change-me', algorithms: ['HS256'] },
+            // what @Auth() does: a valid token is required, else 401
+            defaults: {
+                strategies: { jwt: {} },
+                required: true,
+                exceptionFactory: unauthorized({ challenge: 'Bearer' }),
+            },
         }),
+        // how to find and read your users
+        AuthModule.registerAuthProviders(
+            [
+                {
+                    provide: 'USERS_AUTH_PROVIDER',
+                    inject: [ENCRYPTOR, UsersService],
+                    useFactory: (encryptor: IEncryptor, users: UsersService) =>
+                        new EmailPasswordAuthProvider<User>({
+                            encryptor,
+                            findById: (id) => users.findById(id),
+                            findByEmail: (email) => users.findByEmail(email),
+                            getId: (user) => user.id,
+                            getPasswordHash: (user) => user.passwordHash,
+                        }),
+                },
+            ],
+            [UsersModule], // the module of UsersService
+        ),
+        UsersModule,
     ],
+    controllers: [AuthController],
 })
 export class AppModule {}
 ```
 
-`AuthModule.forRoot({ ... })` takes the same options without a factory.
+- `AuthModule.forRoot()` configures the module once. It is global: `ENCRYPTOR`, `JwtStrategy`... can be injected anywhere.
+- `EmailPasswordAuthProvider` checks an email and a password with your functions, and loads the user of a token by its id. See [Users](Auth-Providers).
+- Use a strong `JWT_SECRET` in production (`openssl rand -base64 48`).
 
-The module provides:
-
-| Provider                | Description                                                            |
-| ----------------------- | ---------------------------------------------------------------------- |
-| `AuthService`           | holds the auth providers and loads the users                           |
-| `ENCRYPTOR`             | the encryptor used to check the passwords (see [Encryptor](Encryptor)) |
-| `Encryptor`             | the default encryptor, when `encrypt` is set                           |
-| `EmailPasswordStrategy` | the `emailpassword` passport strategy                                  |
-| `JwtStrategy`           | the `jwt` passport strategy, when `jwt` is set (`undefined` otherwise) |
-| `UserSerializer`        | stores the users in the session and loads them back                    |
-
-It also applies `passport.initialize()` to all the routes.
-
-## Define the users
-
-A user implements `IAuthUser`: `authSerialize()` returns what is stored in the session (and what you put in a token) to load it back.
-The built-in `AuthMemoryUserProvider` handles users with an `_id`, an `email` and a `passwordEncrypted` (`MemoryUser`). Despite its name, the users are stored wherever you want: it reads them with your repository.
-
-```ts
-// user.ts
-import { MemoryUser } from 'nestjs-authentication';
-
-export class User implements MemoryUser {
-    _id: string;
-    email: string;
-    passwordEncrypted: string;
-
-    authSerialize() {
-        return { _id: this._id, namespace: 'default' };
-    }
-}
-```
-
-## Register an auth provider
-
-An auth provider loads the users of a namespace. The `default` namespace is used when the request has none.
-`AuthMemoryUserProvider` finds the user with a **user provider**, anything with a `findOne(query)` method (your repository, or `MemoryUserProvider` for users in memory), and checks the password with the encryptor:
-
-```ts
-// app.module.ts
-import { AuthMemoryUserProvider, AuthModule, ENCRYPTOR, IEncryptor } from 'nestjs-authentication';
-
-@Module({
-    imports: [
-        AuthModule.forRootAsync({ ... }),
-        AuthModule.registerAuthProviders([
-            {
-                provide: 'USER_AUTH_PROVIDER',
-                inject: [ENCRYPTOR, UserRepository],
-                useFactory: (encryptor: IEncryptor, users: UserRepository) =>
-                    new AuthMemoryUserProvider<User>('default', users, encryptor)
-            }
-        ])
-    ]
-})
-export class AppModule {}
-```
-
-`users.findOne()` receives `{ email, password }` on login, and the session or token payload (`{ _id, namespace, ... }`) afterwards: read only `_id` or `email` from it, never query your database with the whole object (it holds the password in clear text on login). See [Auth providers](Auth-Providers#your-user-provider).
-
-When you create a user, store `await encryptor.encrypt(password)` in `passwordEncrypted` (inject it with `@InjectEncryptor()`).
-
-## Protect the routes
+## 5. The routes
 
 ```ts
 // auth.controller.ts
-import { Controller, Get, Post } from '@nestjs/common';
-import { Auth, CurrentUser } from 'nestjs-authentication';
+import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Auth, CurrentUser, JwtStrategy } from 'nestjs-authentication';
+
+import { User } from './users/user';
+import { UsersService } from './users/users.service';
 
 @Controller('auth')
 export class AuthController {
-    // email and password in the body: logs the user in and stores it in the session
-    @Post('login')
-    @Auth({ strategies: { emailpassword: { session: true } }, required: true })
-    login(@CurrentUser() user: User) {
-        return user;
+    constructor(
+        private readonly users: UsersService,
+        private readonly jwt: JwtStrategy<User>,
+    ) {}
+
+    @Post('register')
+    async register(@Body() body: { email: string; password: string }) {
+        const user = await this.users.register(body.email, body.password);
+        return { id: user.id };
     }
 
-    // the user of the session, 403 if there is none
+    // checks the email and the password of the body, returns a token
+    @Post('login')
+    @Auth({ strategies: { emailpassword: {} } })
+    login(@CurrentUser() user: User) {
+        return { token: this.jwt.signUser(user, { expiresIn: '1h' }) };
+    }
+
+    // requires a valid token (the defaults)
     @Get('me')
-    @Auth({ strategies: {}, fromSession: true, required: true })
+    @Auth()
     me(@CurrentUser() user: User) {
-        return user;
+        return { id: user.id, email: user.email };
     }
 }
 ```
 
-Sessions need a session middleware:
+- `@Auth()` authenticates the route with the `defaults` of the module. `@Auth({ strategies: { emailpassword: {} } })` uses another strategy, and keeps the other defaults (`required`, the 401).
+- `@CurrentUser()` injects the authenticated user.
+- `signUser()` signs a token with the id of the user: `{ sub: user.id, namespace: 'default' }`.
 
-```ts
-// main.ts
-import session from 'express-session';
+## 6. Try it
 
-const app = await NestFactory.create(AppModule);
-app.use(session({ secret: process.env.SESSION_SECRET, resave: false, saveUninitialized: false }));
-await app.listen(3000);
+```bash
+npm run start
+
+curl -X POST localhost:3000/auth/register -H 'content-type: application/json' \
+     -d '{"email":"john@example.com","password":"s3cret!"}'
+# {"id":"0b6c..."}
+
+curl -X POST localhost:3000/auth/login -H 'content-type: application/json' \
+     -d '{"email":"john@example.com","password":"s3cret!"}'
+# {"token":"eyJhbGciOi..."}
+
+curl localhost:3000/auth/me -H 'authorization: Bearer eyJhbGciOi...'
+# {"id":"0b6c...","email":"john@example.com"}
+
+curl -i localhost:3000/auth/me
+# HTTP/1.1 401 Unauthorized
+# WWW-Authenticate: Bearer
 ```
 
-A failed login returns `403 Forbidden`. Next: [Auth providers](Auth-Providers).
+A wrong password also returns 401.
+
+## 7. Use your database
+
+Replace the `Map` of `UsersService` with your repository (TypeORM, Prisma, Mongo...): only `findById()`, `findByEmail()` and `register()` change, the auth configuration stays the same.
+
+## What's next
+
+| To...                                            | Read                                             |
+| ------------------------------------------------ | ------------------------------------------------ |
+| protect a whole controller, make routes public   | [Protect routes](Guard)                          |
+| log users in with a cookie instead of a token    | [Sessions](Sessions)                             |
+| add permissions to the tokens                    | [Scopes and roles](Scopes)                       |
+| accept the tokens of Auth0, Cognito, Keycloak... | [Tokens (JWT)](JWT#identity-providers-jwks)      |
+| use the same guard on GraphQL or websockets      | [GraphQL, websockets, microservices](Transports) |
+
+---
+
+**Previous:** [Home](Home) · **Next:** [Protect routes](Guard)

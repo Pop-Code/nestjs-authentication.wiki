@@ -11,6 +11,25 @@
 - Remove `@nestjs/passport`, `passport-jwt` and `passport-local` if you only use the built-in strategies.
 - To use other passport strategies (OAuth providers, SAML, LDAP...), keep `passport` 0.6 or 0.7 (and `@nestjs/passport` for `PassportStrategy` classes). They keep working by name in the guards, see [Strategies](Strategies). passport 0.5 is affected by a session fixation vulnerability (CVE-2022-25896).
 
+### Users
+
+Your users no longer need the `_id`, `email` and `passwordEncrypted` properties, nor `authSerialize()`.
+
+- `AuthMemoryUserProvider` is now `EmailPasswordAuthProvider` (the old name still works). Its 0.4 constructor `(namespace, userProvider, encryptor)` still works, but the user provider now only receives `findOne({ _id })` or `findOne({ email })`: never the password, nor the other properties of the payload. Prefer the options:
+
+    ```diff
+    - new AuthMemoryUserProvider('default', users, encryptor)
+    + new EmailPasswordAuthProvider<User>({
+    +     encryptor,
+    +     findById: (id) => users.findById(id),
+    +     findByEmail: (email) => users.findByEmail(email)
+    + })
+    ```
+
+- The sessions and the tokens store `{ sub, namespace }`, built by the auth provider. `authSerialize()` is still used if your users implement it, and the `_id` of the existing sessions and tokens is still read.
+- Sign tokens with `jwtStrategy.signUser(user, { expiresIn })` instead of `sign(user.authSerialize())`.
+- `MemoryUser` is now `EmailPasswordUser` (the old name still works).
+
 ### Strategies and sessions
 
 - Import `ExtractJwt` from `nestjs-authentication` instead of `passport-jwt` (the passport-jwt extractors still work, they are functions of the request).
@@ -46,8 +65,12 @@ Inject `ENCRYPTOR` instead of `Encryptor` in your auth providers, so you can swi
 -    inject: [Encryptor],
 -    useFactory: (encryptor: Encryptor) => new AuthMemoryUserProvider('default', users, encryptor)
 +    inject: [ENCRYPTOR],
-+    useFactory: (encryptor: IEncryptor) => new AuthMemoryUserProvider('default', users, encryptor)
++    useFactory: (encryptor: IEncryptor) => new EmailPasswordAuthProvider({ encryptor, findById, findByEmail })
  }
 ```
 
 `Encryptor` is still provided when `encrypt` is set.
+
+---
+
+**Previous:** [Configuration](Configuration) · **Next:** [Home](Home)

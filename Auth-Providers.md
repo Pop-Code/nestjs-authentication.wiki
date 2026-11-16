@@ -1,117 +1,113 @@
-# Auth providers
+# Users
 
-Three pieces load and check a user:
+The strategies read credentials (an email and a password, a token, a session). An **auth provider** turns them into a user: it finds the user with your functions, and checks the password. Your users keep their own shape.
 
-| Piece             | Interface       | Its job                                                            | Who writes it                                            |
-| ----------------- | --------------- | ------------------------------------------------------------------ | -------------------------------------------------------- |
-| **Auth provider** | `IAuthProvider` | loads the users of one **namespace** from credentials or a payload | `AuthMemoryUserProvider`, or yours                       |
-| **User provider** | `IUserProvider` | finds a user in your storage: `findOne(query)`                     | you (your repository), or `MemoryUserProvider`           |
-| **Encryptor**     | `IEncryptor`    | checks the passwords                                               | `ScryptEncryptor`, or yours (see [Encryptor](Encryptor)) |
+## Email and password users
 
-The [strategies](Strategies) call the auth provider of the namespace through `AuthService.loadUser(data)`.
-
-## Namespaces
-
-Each auth provider has a name, its **namespace** (`getName()`). Use several to load users, admins and api clients from different sources. The namespace of a request is:
-
-- on login (`emailpassword`): the `namespace` query parameter or body field
-- with a session or a token: the `namespace` property of the payload (what `authSerialize()` returns)
-- `default` when there is none (`DEFAULT_NAMESPACE`)
-
-An unknown namespace returns a 404 on login. In a session, the user is logged out.
-
-## Register auth providers
-
-`AuthModule.registerAuthProviders()` provides the auth providers and registers them in the `AuthService`. It takes any NestJS provider (class, value, factory or existing), and the modules that provide their dependencies:
+`EmailPasswordAuthProvider` handles the users who log in with an email and a password. Give it the functions that find and read your users:
 
 ```ts
 AuthModule.registerAuthProviders(
     [
         {
-            provide: 'USER_AUTH_PROVIDER',
+            provide: 'USERS_AUTH_PROVIDER',
             inject: [ENCRYPTOR, UserRepository],
             useFactory: (encryptor: IEncryptor, users: UserRepository) =>
-                new AuthMemoryUserProvider<User>('default', users, encryptor),
+                new EmailPasswordAuthProvider<UserEntity>({
+                    encryptor,
+                    findById: (id) => users.findOneBy({ id }),
+                    findByEmail: (email) => users.findOneBy({ email }),
+                    getId: (user) => user.id,
+                    getPasswordHash: (user) => user.passwordHash,
+                    // optional: stores a new hash when the encryptor says the old one is outdated
+                    updatePasswordHash: (user, passwordHash) => users.update(user.id, { passwordHash }),
+                }),
         },
-        AdminAuthProvider, // a class, its dependencies are injected
     ],
-    [UserModule], // provides UserRepository
+    [UserModule], // the modules that provide the dependencies (UserRepository)
 );
 ```
 
-Call it in any module, as many times as needed. A provider with the same name replaces the previous one.
+| Option               | Description                                                                                    | Default                                       |
+| -------------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `encryptor`          | checks the passwords: inject `ENCRYPTOR`, see [Passwords](Encryptor)                           | required                                      |
+| `findById`           | returns the user of an id (a token or a session), or `undefined`                               | required                                      |
+| `findByEmail`        | returns the user of an email (a login), or `undefined`                                         | required                                      |
+| `getId`              | returns the id of a user, stored in the tokens and the sessions                                | `user._id ?? user.id`                         |
+| `getPasswordHash`    | returns the stored hash of a user                                                              | `user.passwordEncrypted ?? user.passwordHash` |
+| `updatePasswordHash` | stores a new hash (see [Migrate the stored passwords](Encryptor#migrate-the-stored-passwords)) | none                                          |
+| `namespace`          | the namespace of these users, see below                                                        | `default`                                     |
 
-## Email and password users: AuthMemoryUserProvider
+What happens:
 
-Despite its name, `AuthMemoryUserProvider` does not keep the users in memory: it is the auth provider for users with an email and a password, **stored wherever your user provider reads them**. The users implement `MemoryUser`:
+| Request                      | Your function called | Then                                                    |
+| ---------------------------- | -------------------- | ------------------------------------------------------- |
+| login: `{ email, password }` | `findByEmail(email)` | the password is checked against `getPasswordHash(user)` |
+| a token or a session         | `findById(sub)`      | none: the token or the session was already verified     |
 
-```ts
-export class User implements MemoryUser {
-    _id: string;
-    email: string;
-    passwordEncrypted: string; // await encryptor.encrypt(password)
+The tokens and the sessions store `{ sub: getId(user), namespace }`. The ids are stored as JSON: an `ObjectId` comes back as a string.
 
-    authSerialize() {
-        return { _id: this._id, namespace: 'default' };
-    }
-}
-```
+## Namespaces
 
-```ts
-new AuthMemoryUserProvider<User>('default', userRepository, encryptor);
-```
-
-What it does:
-
-| When                    | Data it receives                                            | `findOne()` query     | Password check |
-| ----------------------- | ----------------------------------------------------------- | --------------------- | -------------- |
-| login (`emailpassword`) | `{ email, password, namespace }`                            | `{ email, password }` | yes            |
-| session                 | the session payload, e.g. `{ _id, namespace }`              | the same object       | no             |
-| token (`jwt`)           | the token payload: `{ _id, namespace, iat, exp, scope... }` | the same object       | no             |
-
-- With an `_id`, the query is the whole data. Without one, it is `{ email, password }`.
-- The password is checked against `user.passwordEncrypted` with the encryptor (`compare()`, else `encrypt()` and a constant time comparison). If the encryptor says the stored value needs a rehash (see [Encryptor](Encryptor#migrate-the-stored-passwords)), it calls `updatePassword()` on the user provider.
-
-### Your user provider
-
-Your repository implements `IUserProvider`. Read only `_id` or `email` from the query:
+Each auth provider has a **namespace**. Use several to have users and admins in different tables, or different rules:
 
 ```ts
-@Injectable()
-export class UserRepository implements IUserProvider<User> {
-    async findOne(query: Record<string, unknown>): Promise<User | undefined> {
-        if (query._id !== undefined) {
-            return await this.findById(String(query._id));
-        }
-        if (typeof query.email === 'string') {
-            return await this.findByEmail(query.email);
-        }
-        return undefined;
-    }
-
-    // optional: stores a password hashed again (MigratingEncryptor)
-    async updatePassword(user: User, passwordEncrypted: string): Promise<void> {
-        await this.users.updateOne({ _id: user._id }, { $set: { passwordEncrypted } });
-    }
-}
+AuthModule.registerAuthProviders(
+    [
+        {
+            provide: 'USERS_AUTH_PROVIDER',
+            inject: [ENCRYPTOR, UsersService],
+            useFactory: (encryptor: IEncryptor, users: UsersService) =>
+                new EmailPasswordAuthProvider<User>({
+                    encryptor,
+                    findById: (id) => users.findById(id),
+                    findByEmail: (email) => users.findByEmail(email),
+                }),
+        },
+        {
+            provide: 'ADMINS_AUTH_PROVIDER',
+            inject: [ENCRYPTOR, AdminsService],
+            useFactory: (encryptor: IEncryptor, admins: AdminsService) =>
+                new EmailPasswordAuthProvider<Admin>({
+                    namespace: 'admin',
+                    encryptor,
+                    findById: (id) => admins.findById(id),
+                    findByEmail: (email) => admins.findByEmail(email),
+                }),
+        },
+    ],
+    [UsersModule, AdminsModule],
+);
 ```
 
-> **Never pass the query to your database as is.** On login it contains the password **in clear text**, and with a token, its claims (`iat`, `exp`...): a `users.findOne(query)` would match on them, and could log the password.
+The namespace of a request is:
 
-### MemoryUserProvider: users in memory
+- on login: the `namespace` query parameter or body field (`POST /auth/login?namespace=admin`)
+- with a token or a session: the `namespace` of its payload (set when it was created)
+- `default` when there is none
 
-`MemoryUserProvider` is a user provider that keeps the users in a `Map`, for tests, prototypes and a few static users. It finds them by `_id`, or by `email`:
+An unknown namespace returns a 404 on login. In a session, the user is logged out. `@CurrentAuth()` gives the namespace of the request.
+
+## Users in memory
+
+`MemoryUserProvider` keeps users in a `Map`: for tests, prototypes and a few static users. It has `findById()` and `findByEmail()`, and reads your users with accessors:
 
 ```ts
-const users = new MemoryUserProvider<User>().registerUser(john).registerUser(jane);
-users.removeUser(jane);
+const users = new MemoryUserProvider<Account>({ getId: (a) => a.uuid, getEmail: (a) => a.login });
+users.registerUser(account);
 
-new AuthMemoryUserProvider<User>('default', users, encryptor);
+new EmailPasswordAuthProvider<Account>({
+    encryptor,
+    findById: (id) => users.findById(id),
+    findByEmail: (email) => users.findByEmail(email),
+    getId: (a) => a.uuid,
+    getPasswordHash: (a) => a.hash,
+});
 ```
 
-## Your own auth provider
+## Other users: your own auth provider
 
-For users without an email and a password (api clients, users of an external directory...), implement `IAuthProvider`:
+For users without a password (API clients, users of an external directory...), implement `IAuthProvider`:
 
 ```ts
 @Injectable()
@@ -122,20 +118,28 @@ export class ApiClientAuthProvider implements IAuthProvider<ApiClient> {
         return 'api';
     }
 
-    // returns the client, or undefined (the authentication fails)
-    async loadUser(data: Record<string, any>) {
-        const client = data._id !== undefined ? await this.clients.findById(data._id) : undefined;
+    // a token or a session payload: returns the client, or undefined
+    async loadUser(payload: Record<string, any>) {
+        const client = await this.clients.findById(payload.sub);
         return client?.enabled ? client : undefined;
+    }
+
+    // what tokens and sessions store for a client
+    serializeUser(client: ApiClient) {
+        return { sub: client.id, namespace: 'api' };
     }
 }
 ```
 
-Or extend `AuthProvider`, which splits `loadUser()` in two: `createUserQuery(data)` builds the query of the user provider, and `userChecker(data, user)` checks the user it found.
+`loadUser()` returns the user, or `undefined` (the authentication fails). `serializeUser()` is needed to store the user in a session or sign a token with `signUser()`. If your users implement `authSerialize()`, it is used instead.
 
-`loadUser()` returns the user, or `undefined` when there is none or the credentials are wrong: the strategy fails, and the guard rejects the request if it is `required`.
-
-Load a user yourself with the `AuthService`:
+Load or serialize a user yourself with the `AuthService`:
 
 ```ts
-const user = await authService.loadUser({ _id: '1', namespace: 'admin' });
+const user = await authService.loadUser({ sub: '42', namespace: 'admin' });
+const payload = authService.serializeUser(user, 'admin'); // { sub: '42', namespace: 'admin' }
 ```
+
+---
+
+**Previous:** [Protect routes](Guard) · **Next:** [Passwords](Encryptor)
