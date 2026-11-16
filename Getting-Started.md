@@ -60,7 +60,7 @@ It also applies `passport.initialize()` to all the routes.
 ## Define the users
 
 A user implements `IAuthUser`: `authSerialize()` returns what is stored in the session (and what you put in a token) to load it back.
-The built-in `AuthMemoryUserProvider` handles users with an `_id`, an `email` and a `passwordEncrypted` (`MemoryUser`):
+The built-in `AuthMemoryUserProvider` handles users with an `_id`, an `email` and a `passwordEncrypted` (`MemoryUser`). Despite its name, the users are stored wherever you want: it reads them with your repository.
 
 ```ts
 // user.ts
@@ -80,7 +80,7 @@ export class User implements MemoryUser {
 ## Register an auth provider
 
 An auth provider loads the users of a namespace. The `default` namespace is used when the request has none.
-`AuthMemoryUserProvider` finds the user with a user provider (anything with a `findOne(query)` method: your repository, or the `MemoryUserProvider`) and checks the password with the encryptor:
+`AuthMemoryUserProvider` finds the user with a **user provider**, anything with a `findOne(query)` method (your repository, or `MemoryUserProvider` for users in memory), and checks the password with the encryptor:
 
 ```ts
 // app.module.ts
@@ -102,7 +102,7 @@ import { AuthMemoryUserProvider, AuthModule, ENCRYPTOR, IEncryptor } from 'nestj
 export class AppModule {}
 ```
 
-`users.findOne()` receives `{ email, password }` on login, and the session or token payload (`{ _id, namespace }`) afterwards. See [Auth providers](Auth-Providers).
+`users.findOne()` receives `{ email, password }` on login, and the session or token payload (`{ _id, namespace, ... }`) afterwards: read only `_id` or `email` from it, never query your database with the whole object (it holds the password in clear text on login). See [Auth providers](Auth-Providers#your-user-provider).
 
 When you create a user, store `await encryptor.encrypt(password)` in `passwordEncrypted` (inject it with `@InjectEncryptor()`).
 
