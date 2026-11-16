@@ -14,7 +14,9 @@
 | `fromSession` | restores the user from the session first (requires a session middleware, see [Sessions](Sessions))                                          |
 | `required`    | `true`: rejects the requests that are not authenticated (403). `false` (default): they go through without a user                            |
 
-The first strategy that authenticates the request wins: `request.user` is set and the next ones are not tried.
+The first strategy that authenticates the request wins: `request.user` and the [auth context](Auth-Context) are set and the next ones are not tried.
+
+The guard works on http (express, fastify), GraphQL (including subscriptions), websockets and microservices: see [Transports](Transports).
 
 The strategy options default to `authInfo: true` and `session: false`. Set `session: true` to store the user in the session (typically on a login route):
 

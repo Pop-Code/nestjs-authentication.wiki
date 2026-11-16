@@ -6,8 +6,9 @@ nestjs-authentication adds authentication to a [NestJS](https://nestjs.com) appl
 - **Strategies**: `emailpassword` (passport-local) and `jwt` (passport-jwt) are built in, and any passport strategy works with the guard
 - **Auth providers** per **namespace**: the users of each namespace (`default`, `admin`, `api`...) are loaded by their own provider, from a database, an api or the memory
 - **Sessions**: the user is stored in the session as a small payload, and loaded back on each request
-- **Encryptor**: checks the passwords; the default one is aes-256-ctr, use your own for bcrypt, argon2...
-- http and GraphQL (http and websocket) contexts
+- **Encryptor**: checks the passwords: scrypt built in, migration of legacy values on login, or your own (bcrypt, argon2...)
+- **Every transport**: http (express, fastify), GraphQL (queries, mutations, subscriptions), websockets (socket.io, ws) and microservices
+- **Auth context**: `@CurrentUser()`, `@CurrentAuth()`, and the `AuthContextService` in any service
 
 ## Requirements
 
@@ -20,10 +21,12 @@ nestjs-authentication adds authentication to a [NestJS](https://nestjs.com) appl
 
 1. [Getting started](Getting-Started): install, configure, log in a user
 2. [Auth providers](Auth-Providers): namespaces, user providers, your own provider
-3. [Guard](Guard): `AuthGuard` options, several strategies, auth info, scopes, GraphQL
-4. [Sessions](Sessions): express-session, the serializer, logout
-5. [JWT](JWT): configure, sign and verify tokens
-6. [Encryptor](Encryptor): the default encryptor, bcrypt / argon2
-7. [Upgrading](Upgrading) from 0.4
+3. [Guard](Guard): `AuthGuard` options, several strategies, errors, defaults, scopes
+4. [Transports](Transports): GraphQL (subscriptions), websockets, microservices, fastify, your own
+5. [Auth context](Auth-Context): `@CurrentUser()`, `AuthContextService`, jobs and tests
+6. [Sessions](Sessions): express-session, the serializer, logout
+7. [JWT](JWT): configure, sign and verify tokens
+8. [Encryptor](Encryptor): scrypt, migrating legacy passwords, bcrypt / argon2
+9. [Upgrading](Upgrading) from 0.4
 
 The full API reference is generated with typedoc: <https://pop-code.github.io/nestjs-authentication>.

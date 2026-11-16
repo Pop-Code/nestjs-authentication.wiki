@@ -2,6 +2,8 @@
 - [Getting started](Getting-Started)
 - [Auth providers](Auth-Providers)
 - [Guard](Guard)
+- [Transports](Transports)
+- [Auth context](Auth-Context)
 - [Sessions](Sessions)
 - [JWT](JWT)
 - [Encryptor](Encryptor)

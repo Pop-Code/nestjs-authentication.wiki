@@ -19,7 +19,7 @@ Configure the module once, in the root module. It is global.
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ExtractJwt } from 'passport-jwt';
-import { AuthModule } from 'nestjs-authentication';
+import { AuthModule, ScryptEncryptor } from 'nestjs-authentication';
 
 @Module({
     imports: [
@@ -27,8 +27,8 @@ import { AuthModule } from 'nestjs-authentication';
             imports: [ConfigModule],
             inject: [ConfigService],
             useFactory: (config: ConfigService) => ({
-                // the default encryptor (aes-256-ctr): a 32 bytes key and a 16 bytes iv, as hex strings
-                encrypt: { key: config.getOrThrow('AUTH_KEY'), iv: config.getOrThrow('AUTH_IV') },
+                // hashes and checks the passwords (see Encryptor)
+                encryptor: new ScryptEncryptor(),
                 // optional: enables the jwt strategy
                 jwt: {
                     secretOrKey: config.getOrThrow('JWT_SECRET'),
@@ -41,7 +41,6 @@ import { AuthModule } from 'nestjs-authentication';
 export class AppModule {}
 ```
 
-Generate a key and an iv with `node -e "const c=require('crypto');console.log(c.randomBytes(32).toString('hex'),c.randomBytes(16).toString('hex'))"`.
 `AuthModule.forRoot({ ... })` takes the same options without a factory.
 
 The module provides:
@@ -104,30 +103,29 @@ export class AppModule {}
 
 `users.findOne()` receives `{ email, password }` on login, and the session or token payload (`{ _id, namespace }`) afterwards. See [Auth providers](Auth-Providers).
 
-When you create a user, store `await encryptor.encrypt(password)` in `passwordEncrypted`.
+When you create a user, store `await encryptor.encrypt(password)` in `passwordEncrypted` (inject it with `@InjectEncryptor()`).
 
 ## Protect the routes
 
 ```ts
 // auth.controller.ts
-import { Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
-import { Request } from 'express';
-import { AuthGuard } from 'nestjs-authentication';
+import { Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { AuthGuard, CurrentUser } from 'nestjs-authentication';
 
 @Controller('auth')
 export class AuthController {
     // email and password in the body: logs the user in and stores it in the session
     @Post('login')
     @UseGuards(new AuthGuard({ strategies: { emailpassword: { session: true } }, required: true }))
-    login(@Req() req: Request) {
-        return req.user;
+    login(@CurrentUser() user: User) {
+        return user;
     }
 
     // the user of the session, 403 if there is none
     @Get('me')
     @UseGuards(new AuthGuard({ strategies: {}, fromSession: true, required: true }))
-    me(@Req() req: Request) {
-        return req.user;
+    me(@CurrentUser() user: User) {
+        return user;
     }
 }
 ```
