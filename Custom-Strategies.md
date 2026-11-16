@@ -6,36 +6,57 @@ This page writes an **API key** strategy. The code runs in [custom-strategies.e2
 
 ## 1. The API clients
 
-The clients of your API each have a key. Store a hash of the key, never the key itself: if your database leaks, the keys stay secret.
+Each client of your API gets a key. Two rules:
+
+- **Generate the keys randomly**, never by hand: 32 random bytes (256 bits) cannot be guessed.
+- **Store a hash of the key, never the key**: if your database leaks, the keys stay secret. Show the key once, when you create it.
 
 ```ts
 // api-keys/api-clients.service.ts
 import { Injectable } from '@nestjs/common';
-import { createHash } from 'crypto';
+import { createHmac, randomBytes, randomUUID } from 'crypto';
 
 export interface ApiClient {
     id: string;
     name: string;
-    keyHash: string; // the sha256 of the key
+    keyHash: string; // the HMAC of the key: the key itself is never stored
     scopes: string[];
-}
-
-function sha256(value: string): string {
-    return createHash('sha256').update(value).digest('hex');
 }
 
 @Injectable()
 export class ApiClientsService {
-    // in a real application, a table of your database
-    private readonly clients: ApiClient[] = [
-        { id: 'c1', name: 'billing', keyHash: sha256('sk_live_billing'), scopes: ['orders:read'] },
-    ];
+    // your table of clients, with an index on keyHash
+    private readonly clients = new Map<string, ApiClient>();
+    // a secret of the server, not stored with the clients (an environment variable, a vault...)
+    private readonly pepper: string;
+
+    constructor() {
+        const pepper = process.env.API_KEY_PEPPER;
+        if (pepper === undefined || pepper.length < 32) {
+            throw new Error('API_KEY_PEPPER must be set (at least 32 characters)');
+        }
+        this.pepper = pepper;
+    }
+
+    /** Creates a client and returns its key: show it once to the client, it cannot be found again. */
+    create(name: string, scopes: string[]): { client: ApiClient; key: string } {
+        const key = `sk_${randomBytes(32).toString('base64url')}`; // 256 random bits
+        const client: ApiClient = { id: randomUUID(), name, keyHash: this.hash(key), scopes };
+        this.clients.set(client.keyHash, client);
+        return { client, key };
+    }
 
     async findByKey(key: string): Promise<ApiClient | undefined> {
-        return this.clients.find((client) => client.keyHash === sha256(key));
+        return this.clients.get(this.hash(key));
+    }
+
+    private hash(key: string): string {
+        return createHmac('sha256', this.pepper).update(key).digest('hex');
     }
 }
 ```
+
+**Why a fast hash here, and scrypt for the passwords?** A slow hash (scrypt, argon2) protects values that people choose, which an attacker can guess by trying millions of candidates. A random 256 bits key cannot be guessed, however fast the hash, so SHA-256 is enough, and fast: it runs on every request. The HMAC adds the pepper: with the database alone, an attacker cannot even test a key. The `sk_` prefix makes the keys easy to recognize (in logs, by secret scanners).
 
 ```ts
 // api-keys/api-keys.module.ts
@@ -134,7 +155,7 @@ export class ReportsController {
 ```
 
 ```bash
-curl localhost:3000/reports -H 'x-api-key: sk_live_billing'
+curl localhost:3000/reports -H "x-api-key: $API_KEY"   # a key returned by create()
 # 200 {"strategy":"apikey","namespace":"api","scopes":["orders:read"]}
 
 curl localhost:3000/reports -H "authorization: Bearer $TOKEN"
