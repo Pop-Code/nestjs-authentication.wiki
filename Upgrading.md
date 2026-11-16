@@ -41,7 +41,7 @@ passport is optional: the `jwt`, `emailpassword` and `session` strategies are na
 - `JwtStrategy.sign()` uses jsonwebtoken 9, see its [migration notes](https://github.com/auth0/node-jsonwebtoken/wiki/Migration-Notes:-v8-to-v9) (e.g. RSA keys of at least 2048 bits, no `none` algorithm by default). The secret is optional: it defaults to the `secretOrKey` option.
 - `AuthService.loadUser()` is typed `Promise<U | undefined>`.
 - `new Encryptor()` throws if the key is not 32 bytes or the iv is not 16 bytes.
-- `getRequestReponse()` is deprecated: use `getRequestResponse()`.
+- `AuthGuard.getRequestReponse()` (typo) is renamed `getRequestResponse()`.
 
 ### Encryptor
 
