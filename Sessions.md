@@ -98,7 +98,7 @@ export class AuthController {
     // checks the email and the password, and stores the user in the session
     @Post('login')
     @HttpCode(200)
-    @Auth({ strategies: { emailpassword: { session: true } }, required: true })
+    @Auth({ strategies: { emailpassword: {} }, saveSession: true, required: true })
     login(@CurrentUser() user: User) {
         return { email: user.email };
     }
@@ -135,8 +135,8 @@ curl -b cookies.txt localhost:3000/auth/me
 # 403 (no user in the session anymore)
 ```
 
-- `session: true` on a strategy stores the user in the session when this strategy authenticates the request. It works with any strategy: `emailpassword`, `jwt`, a [passport](Passport-Strategies) OAuth strategy...
-- `fromSession: true` reads the user of the session first. `strategies: {}` means: only the session. Combine them to accept a session cookie **or** a token: `@Auth({ strategies: { jwt: {} }, fromSession: true })`.
+- `saveSession: true` **writes** the user into the session once a strategy authenticated the request: it makes a route a login route. It works with any strategy: `emailpassword`, `jwt`, a [passport](Passport-Strategies) OAuth strategy...
+- `fromSession: true` **reads** the user of the session first, on the next requests. `strategies: {}` means: only the session. Combine them to accept a session cookie **or** a token: `@Auth({ strategies: { jwt: {} }, fromSession: true })`.
 - `sessionLogOut(request)` removes the user from the session. `request.logOut(callback)`, the passport style, works too.
 
 ## What is stored
@@ -150,7 +150,7 @@ On each request, the user is loaded again with `findById()`. If it does not exis
 A login regenerates the session: it gets a new id, so an attacker cannot give a session id to a victim before the login and reuse it after. The data stored in the session before the login (a cart...) is lost, unless you keep it with `keepSessionInfo: true`:
 
 ```ts
-@Auth({ strategies: { emailpassword: { session: true, keepSessionInfo: true } }, required: true })
+@Auth({ strategies: { emailpassword: {} }, saveSession: true, keepSessionInfo: true, required: true })
 ```
 
 ## Log in from your code

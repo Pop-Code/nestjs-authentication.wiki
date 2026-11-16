@@ -67,19 +67,19 @@ The options of `@Auth(options)`, of the `defaults`, and of `new AuthGuard(option
 | Option                  | Type                            | Default                    | Description                                                   |
 | ----------------------- | ------------------------------- | -------------------------- | ------------------------------------------------------------- |
 | `strategies`            | `{ [name]: strategy options }`  | `{}`                       | the strategies to try, in order                               |
-| `fromSession`           | `boolean`                       | `false`                    | tries the user of the session first                           |
+| `fromSession`           | `boolean`                       | `false`                    | reads the user of the session first                           |
+| `saveSession`           | `boolean`                       | `false`                    | saves the user into the session (a login route)               |
+| `keepSessionInfo`       | `boolean`                       | `false`                    | with `saveSession`: keeps the data of the session             |
 | `required`              | `boolean`                       | `false`                    | rejects the requests that are not authenticated               |
 | `exceptionFactory`      | `(context, transport) => Error` | a 403                      | the error of a rejected request; `unauthorized()` gives a 401 |
 | `scopeExceptionFactory` | `(context, transport) => Error` | a 403 `Insufficient scope` | the error when the scopes are missing                         |
 
 Strategy options, in `strategies: { name: { ... } }`:
 
-| Option            | Description                                                        |
-| ----------------- | ------------------------------------------------------------------ |
-| `session`         | stores the user in the session when this strategy authenticates it |
-| `keepSessionInfo` | keeps the data of the session on login                             |
-| `scope`           | the scopes requested from an OAuth provider (passport)             |
-| other             | given to the strategy (e.g. the options of a passport strategy)    |
+| Option  | Description                                                     |
+| ------- | --------------------------------------------------------------- |
+| `scope` | the scopes requested from an OAuth provider (passport)          |
+| other   | given to the strategy (e.g. the options of a passport strategy) |
 
 ## Decorators
 

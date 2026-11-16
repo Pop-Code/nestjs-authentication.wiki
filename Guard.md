@@ -95,13 +95,15 @@ export class AuthController {
 }
 ```
 
-| Option                  | Description                                         | Default                    |
-| ----------------------- | --------------------------------------------------- | -------------------------- |
-| `strategies`            | the strategies to try, in order, with their options | `{}`                       |
-| `fromSession`           | tries the user of the [session](Sessions) first     | `false`                    |
-| `required`              | rejects the requests that are not authenticated     | `false`                    |
-| `exceptionFactory`      | the error of a rejected request                     | a 403                      |
-| `scopeExceptionFactory` | the error when the [scopes](Scopes) are missing     | a 403 `Insufficient scope` |
+| Option                  | Description                                                | Default                    |
+| ----------------------- | ---------------------------------------------------------- | -------------------------- |
+| `strategies`            | the strategies to try, in order, with their options        | `{}`                       |
+| `fromSession`           | tries the user of the [session](Sessions) first            | `false`                    |
+| `saveSession`           | saves the user into the [session](Sessions): a login route | `false`                    |
+| `keepSessionInfo`       | with `saveSession`: keeps the data of the session          | `false`                    |
+| `required`              | rejects the requests that are not authenticated            | `false`                    |
+| `exceptionFactory`      | the error of a rejected request                            | a 403                      |
+| `scopeExceptionFactory` | the error when the [scopes](Scopes) are missing            | a 403 `Insufficient scope` |
 
 ## 4. Or protect every route
 

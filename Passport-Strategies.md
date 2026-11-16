@@ -143,13 +143,13 @@ export class GoogleController {
 }
 ```
 
-- Add `session: true` on the callback (`google: { session: true }`) to log the user in with a [session](Sessions) instead of returning a token.
+- Add `saveSession: true` on the callback (`@Auth({ strategies: { google: {} }, saveSession: true, required: true })`) to log the user in with a [session](Sessions) instead of returning a token.
 - The user is stored in tokens and sessions by the auth provider of the `default` namespace: `findById()` must find it by the id `getId()` returns.
 - The library tests the redirect with a fake strategy that redirects like OAuth does; this Google example needs real Google credentials, so it is not run in the tests.
 
 ## Strategy options
 
-The options of a strategy in `@Auth()` are given to passport (`scope`, `state`, `prompt`...), except `session`, which the guard handles.
+The options of a strategy in `@Auth()` are given to passport (`scope`, `state`, `prompt`...). The session is handled by the guard (`saveSession`), never by passport.
 
 ---
 
