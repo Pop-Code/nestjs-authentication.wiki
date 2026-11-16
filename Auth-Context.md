@@ -47,6 +47,8 @@ export class OrderService {
 
 It uses Node's `AsyncLocalStorage`: the `AuthContextInterceptor`, registered globally by the module, runs each handler in its auth context. Disable it with `AuthModule.forRoot({ context: false })` (the decorators keep working).
 
+NestJS < 12 does not apply the global interceptors to the websocket gateways. `@Auth()`, `@Public()` and `@RequireScopes()` add the interceptor (and the guard) to the route themselves; a gateway protected with `@UseGuards(new AuthGuard(...))` needs `@UseInterceptors(AuthContextInterceptor)` for the `AuthContextService`.
+
 The functions `getAuthContext()` and `runWithAuthContext()` do the same without injection.
 
 ## Jobs and tests

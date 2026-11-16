@@ -34,7 +34,7 @@ export class OrderController {
 - `@RequireScopes()` / `@RequireAnyScope()`: see [Scopes](Scopes).
 - The global guard does nothing on a route without these decorators, unless `globalGuard: true`: then all the routes use the `defaults` (opt out with `@Public()`).
 
-It works on controllers, GraphQL resolvers and websocket gateways.
+It works on controllers, GraphQL resolvers and websocket gateways. The decorators also apply the guard to the route (NestJS < 12 does not apply the global guards to the gateways); the global guard and the route guard authenticate the request once.
 
 ## Per route
 
