@@ -27,12 +27,16 @@ import { User } from './user';
 
 @Injectable()
 export class UsersService {
+    private readonly users = new Map<string, User>(); // your database
+
     constructor(@InjectEncryptor() private readonly encryptor: IEncryptor) {}
 
     async register(email: string, password: string): Promise<User> {
         const passwordHash = await this.encryptor.encrypt(password);
         // passwordHash: '$scrypt$ln=16,r=8,p=1$<salt>$<hash>'
-        return await this.save(new User(randomUUID(), email, passwordHash));
+        const user = new User(randomUUID(), email, passwordHash);
+        this.users.set(user.id, user);
+        return user;
     }
 }
 ```

@@ -105,13 +105,34 @@ export class IdentityProviderUsers implements IAuthProvider<User> {
 AuthModule.registerAuthProviders([IdentityProviderUsers], [UsersModule]),
 ```
 
-The users service finds the user of a `sub`, or creates it on its first request:
+The users service finds the user of a `sub`, or creates it on its first request. The users have an `externalId`, the id of the user at the provider:
 
 ```ts
 // users/users.service.ts
-async findOrCreateByExternalId(externalId: string, email?: string): Promise<User> {
-    const existing = await this.repository.findOneBy({ externalId });
-    return existing ?? (await this.repository.save({ externalId, email }));
+import { Injectable } from '@nestjs/common';
+import { randomUUID } from 'crypto';
+
+export class User {
+    constructor(
+        public id: string,
+        public externalId: string, // the sub of the identity provider
+        public email?: string,
+    ) {}
+}
+
+@Injectable()
+export class UsersService {
+    private readonly users = new Map<string, User>(); // your database
+
+    async findOrCreateByExternalId(externalId: string, email?: string): Promise<User> {
+        const existing = [...this.users.values()].find((user) => user.externalId === externalId);
+        if (existing !== undefined) {
+            return existing;
+        }
+        const user = new User(randomUUID(), externalId, email);
+        this.users.set(user.id, user);
+        return user;
+    }
 }
 ```
 

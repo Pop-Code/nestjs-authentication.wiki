@@ -46,6 +46,7 @@ export class OrdersController {
 | protect GraphQL queries and subscriptions                       | [GraphQL](GraphQL)                         |
 | protect socket.io or ws gateways                                | [WebSockets](WebSockets)                   |
 | protect microservice message handlers                           | [Microservices](Microservices)             |
+| read the credentials of another kind of request                 | [Custom transports](Custom-Transports)     |
 | get the current user in a service or a job                      | [The current user](Auth-Context)           |
 | test my routes and services                                     | [Testing](Testing)                         |
 | see every option                                                | [Configuration](Configuration)             |

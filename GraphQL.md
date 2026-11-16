@@ -87,7 +87,7 @@ curl localhost:3000/graphql -H "authorization: Bearer $TOKEN" -H 'content-type: 
 # {"data":{"me":{"id":"0b6c...","email":"john@example.com"}}}
 ```
 
-Subscriptions send it in the **connection params**, once, when the WebSocket opens:
+Subscriptions send it in the **connection params**, once, when the WebSocket opens. `token` is the token the client got from your login route (`POST /auth/login` in [Getting started](Getting-Started)):
 
 ```ts
 // the client

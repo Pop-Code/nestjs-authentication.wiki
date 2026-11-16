@@ -47,10 +47,10 @@ Change this error with the `scopeExceptionFactory` option of `@Auth()` or of the
 
 ## Scopes from the token
 
-The `scope` claim of a [token](JWT) (space separated), or `scp` / `scopes` (an array). Give them when you sign the token:
+The `scope` claim of a [token](JWT) (space separated), or `scp` / `scopes` (an array). Give them when you sign the token, in the `login()` route of [Tokens (JWT)](JWT#2-issue-a-token-on-login):
 
 ```ts
-this.jwt.signUser(user, { expiresIn: '1h', scope: ['orders:read', 'orders:write'] });
+return { token: this.jwt.signUser(user, { expiresIn: '1h', scope: ['orders:read', 'orders:write'] }) };
 ```
 
 The tokens of the [identity providers](Identity-Providers) usually have a `scope` or `scp` claim: configure the scopes of your API at the provider.

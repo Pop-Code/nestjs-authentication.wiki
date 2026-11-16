@@ -79,9 +79,20 @@ curl localhost:3000/orders/catalog -H "authorization: Bearer $TOKEN"
 The options of `@Auth()` on a method override the ones of the class, which override the `defaults`. `strategies` replaces the list; the other options are merged:
 
 ```ts
-@Post('login')
-@Auth({ strategies: { emailpassword: {} } }) // an email and a password instead of a token; still required, still 401
-login(@CurrentUser() user: User) {}
+// auth.controller.ts
+import { Controller, Post } from '@nestjs/common';
+import { Auth, CurrentUser } from 'nestjs-authentication';
+
+import { User } from './users/user';
+
+@Controller('auth')
+export class AuthController {
+    @Post('login')
+    @Auth({ strategies: { emailpassword: {} } }) // an email and a password instead of a token; still required, still 401
+    login(@CurrentUser() user: User) {
+        return { email: user.email };
+    }
+}
 ```
 
 | Option                  | Description                                         | Default                    |

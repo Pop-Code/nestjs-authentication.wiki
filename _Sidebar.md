@@ -24,6 +24,7 @@
 - [GraphQL](GraphQL)
 - [WebSockets](WebSockets)
 - [Microservices](Microservices)
+- [Custom transports](Custom-Transports)
 
 **More**
 

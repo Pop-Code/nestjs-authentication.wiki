@@ -15,17 +15,17 @@ AuthModule.forRoot({
 });
 ```
 
-| Option        | Type                                                   | Description                                                                                                                                              |
-| ------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `encryptor`   | `IEncryptor`, or a class                               | hashes and checks the passwords; injected with `@InjectEncryptor()`. See [Passwords](Encryptor)                                                          |
-| `jwt`         | `JwtStrategyOptions`                                   | enables the `jwt` strategy, see below and [Tokens (JWT)](JWT)                                                                                            |
-| `defaults`    | guard options                                          | what `@Auth()` does without options, see below and [Protect routes](Guard#1-say-what-auth-does)                                                          |
-| `globalGuard` | `boolean`                                              | protects every route with the `defaults`; `@Public()` opts out. Default `false`                                                                          |
-| `scopes`      | `(auth: AuthContext) => string[] \| Promise<string[]>` | adds scopes to the authenticated requests, e.g. from roles. See [Scopes](Scopes#scopes-from-the-roles-of-the-user)                                       |
-| `sessionKey`  | `string`                                               | the session property that holds the user. Default `passport`. See [Sessions](Sessions)                                                                   |
-| `context`     | `boolean`                                              | the interceptor behind `AuthContextService`. Default `true`. See [The current user](Auth-Context)                                                        |
-| `encrypt`     | `{ key, iv }`                                          | the aes-256-ctr `Encryptor`, only to read old hashes. See [Passwords](Encryptor#migrate-the-stored-passwords)                                            |
-| `transports`  | `AuthTransport[]`                                      | reads the request of another kind of execution context ([API reference](https://pop-code.github.io/nestjs-authentication/interfaces/AuthTransport.html)) |
+| Option        | Type                                                   | Description                                                                                                        |
+| ------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `encryptor`   | `IEncryptor`, or a class                               | hashes and checks the passwords; injected with `@InjectEncryptor()`. See [Passwords](Encryptor)                    |
+| `jwt`         | `JwtStrategyOptions`                                   | enables the `jwt` strategy, see below and [Tokens (JWT)](JWT)                                                      |
+| `defaults`    | guard options                                          | what `@Auth()` does without options, see below and [Protect routes](Guard#1-say-what-auth-does)                    |
+| `globalGuard` | `boolean`                                              | protects every route with the `defaults`; `@Public()` opts out. Default `false`                                    |
+| `scopes`      | `(auth: AuthContext) => string[] \| Promise<string[]>` | adds scopes to the authenticated requests, e.g. from roles. See [Scopes](Scopes#scopes-from-the-roles-of-the-user) |
+| `sessionKey`  | `string`                                               | the session property that holds the user. Default `passport`. See [Sessions](Sessions)                             |
+| `context`     | `boolean`                                              | the interceptor behind `AuthContextService`. Default `true`. See [The current user](Auth-Context)                  |
+| `encrypt`     | `{ key, iv }`                                          | the aes-256-ctr `Encryptor`, only to read old hashes. See [Passwords](Encryptor#migrate-the-stored-passwords)      |
+| `transports`  | `AuthTransport[]`                                      | where the credentials are, for other kinds of requests. See [Custom transports](Custom-Transports)                 |
 
 ### With a configuration service
 

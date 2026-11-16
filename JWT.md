@@ -98,10 +98,10 @@ AuthModule.forRoot({
 });
 ```
 
-Then sign the tokens with the same values, else they are rejected:
+Then sign the tokens with the same values, else they are rejected. In the `login()` of the `AuthController` above:
 
 ```ts
-this.jwt.signUser(user, { expiresIn: '1h', issuer: 'https://api.example.com', audience: 'my-api' });
+return { token: this.jwt.signUser(user, { expiresIn: '1h', issuer: 'https://api.example.com', audience: 'my-api' }) };
 ```
 
 Other checks go in `jsonWebTokenOptions`: `{ clockTolerance: 30, maxAge: '1d', subject: '...' }`.

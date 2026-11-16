@@ -96,13 +96,33 @@ The service is a normal singleton: no request-scoped providers. It works with No
 Code that runs outside of a request (a queue job, a cron, a migration script) can run as a user:
 
 ```ts
+// jobs/reorder.job.ts
+import { Injectable } from '@nestjs/common';
 import { runWithAuthContext } from 'nestjs-authentication';
 
-await runWithAuthContext({ user, strategy: 'job', transport: 'queue' }, () => ordersService.create('book'));
+import { OrdersService } from '../orders/orders.service';
+import { UsersService } from '../users/users.service';
+
+@Injectable()
+export class ReorderJob {
+    constructor(
+        private readonly users: UsersService,
+        private readonly orders: OrdersService,
+    ) {}
+
+    // called by your queue or your cron, with the id of the user
+    async run(userId: string) {
+        const user = await this.users.findById(userId);
+        if (user === undefined) {
+            return undefined;
+        }
+        return await runWithAuthContext({ user, strategy: 'job', transport: 'job' }, () => this.orders.create('book'));
+    }
+}
 ```
 
-Inside the function, `AuthContextService` returns this user. The same function is useful in [unit tests](Testing#test-a-service-that-reads-the-current-user).
+Inside the function given to `runWithAuthContext()`, `AuthContextService` returns this user: `OrdersService.create()` works the same as in a request. The same function is useful in [unit tests](Testing#test-a-service-that-reads-the-current-user).
 
 ---
 
-**Previous:** [Microservices](Microservices) · **Next:** [Testing](Testing)
+**Previous:** [Custom transports](Custom-Transports) · **Next:** [Testing](Testing)

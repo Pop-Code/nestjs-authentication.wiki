@@ -26,7 +26,7 @@ export class ChatGateway {
 }
 ```
 
-The client sends the token in `auth`, when it connects:
+The client sends the token in `auth`, when it connects. `token` is the token it got from your login route (`POST /auth/login` in [Getting started](Getting-Started)):
 
 ```ts
 // the client
@@ -70,9 +70,17 @@ export class SessionIoAdapter extends IoAdapter {
 
 ```ts
 // main.ts
+import { NestFactory } from '@nestjs/core';
+import session from 'express-session';
+
+import { AppModule } from './app.module';
+import { SessionIoAdapter } from './session-io.adapter';
+
+const app = await NestFactory.create(AppModule);
 const sessionMiddleware = session({ secret: process.env.SESSION_SECRET, resave: false, saveUninitialized: false });
-app.use(sessionMiddleware);
-app.useWebSocketAdapter(new SessionIoAdapter(app, sessionMiddleware));
+app.use(sessionMiddleware); // the http routes
+app.useWebSocketAdapter(new SessionIoAdapter(app, sessionMiddleware)); // the socket.io connections
+await app.listen(3000);
 ```
 
 ## ws
@@ -81,9 +89,14 @@ With the `ws` adapter (`@nestjs/platform-ws`), give the upgrade request to the l
 
 ```ts
 // main.ts
+import { NestFactory } from '@nestjs/core';
 import { WsAdapter } from '@nestjs/platform-ws';
 
+import { AppModule } from './app.module';
+
+const app = await NestFactory.create(AppModule);
 app.useWebSocketAdapter(new WsAdapter(app));
+await app.listen(3000);
 ```
 
 ```ts
@@ -129,7 +142,7 @@ AuthModule.forRoot({
 ```
 
 ```ts
-// the client (browser)
+// the client (browser); token: the token returned by your login route
 const socket = new WebSocket(`ws://localhost:3000/events?access_token=${token}`);
 socket.onopen = () => socket.send(JSON.stringify({ event: 'profile', data: {} }));
 socket.onmessage = (message) => console.log(JSON.parse(message.data));
