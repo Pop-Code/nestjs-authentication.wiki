@@ -13,11 +13,10 @@ nestjs-authentication adds authentication to a [NestJS](https://nestjs.com) appl
 
 ## Requirements
 
-| nestjs-authentication | NestJS     | passport                    | Node.js  |
-| --------------------- | ---------- | --------------------------- | -------- |
-| next                  | 10, 11, 12 | optional (0.6, 0.7)         | >= 22.12 |
-| 0.5.x                 | 10, 11, 12 | 0.6, 0.7 + @nestjs/passport | >= 22.12 |
-| 0.4.x                 | 8          | 0.5 + @nestjs/passport 8    | >= 14    |
+| nestjs-authentication | NestJS | passport                 | Node.js  |
+| --------------------- | ------ | ------------------------ | -------- |
+| 0.5.x                 | 12     | optional (0.6, 0.7)      | >= 22.12 |
+| 0.4.x                 | 8      | 0.5 + @nestjs/passport 8 | >= 14    |
 
 ## Guides
 
@@ -31,6 +30,6 @@ nestjs-authentication adds authentication to a [NestJS](https://nestjs.com) appl
 8. [Sessions](Sessions): express-session, the serializer, logout
 9. [JWT](JWT): configure, sign and verify tokens
 10. [Encryptor](Encryptor): scrypt, migrating legacy passwords, bcrypt / argon2
-11. [Upgrading](Upgrading) from 0.4 and 0.5
+11. [Upgrading](Upgrading) from 0.4
 
 The full API reference is generated with typedoc: <https://pop-code.github.io/nestjs-authentication>.
