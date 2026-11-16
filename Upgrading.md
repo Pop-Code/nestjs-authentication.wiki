@@ -40,7 +40,7 @@ Your users no longer need the `_id`, `email` and `passwordEncrypted` properties,
 - Logging in regenerates the session (against session fixation): the data stored in the session before the login is lost. Set `keepSessionInfo: true` in the strategy options to keep it.
 - `passport.initialize()` is no longer applied. The guard adds `req.logIn()`, `req.logOut()` and `req.isAuthenticated()`. `req.logOut()` requires a callback; or use `sessionLogOut(req)`, see [Sessions](Sessions).
 - A session whose user (or auth provider) does not exist anymore is not authenticated, and the user is removed from the session. Other errors of `loadUser()` are thrown (they were ignored).
-- `AuthGuard` with `fromSession: true` throws when there is no session middleware (it ignored the session silently): add `express-session`, or remove `fromSession`.
+- `AuthGuard` with `fromSession: true` throws when there is no session middleware (it ignored the session silently): add a session middleware (see [Sessions](Sessions)), or remove `fromSession`.
 
 ### Guard
 

@@ -61,6 +61,8 @@ Strategy options: `session` (store the user in the session), `keepSessionInfo`, 
 | `ignoreExpiration`    | accepts the expired tokens. Default `false`                                                            |
 | `jwtFromRequest`      | reads the token. Default `ExtractJwt.fromAuthHeaderAsBearerToken()`                                    |
 | `jsonWebTokenOptions` | other jsonwebtoken verify options: `clockTolerance`, `maxAge`, `subject`...                            |
+| `namespace`           | loads all the users with the auth provider of this namespace (identity providers)                      |
+| `name`                | the name of the strategy, for a second jwt strategy. Default `jwt`                                     |
 
 ## EmailPasswordAuthProvider options
 

@@ -1,8 +1,10 @@
 # Sessions
 
-A web application logs its users in once, and recognizes them with a cookie on the next requests. The library stores the user in the session of [express-session](https://github.com/expressjs/session) (no passport needed).
+A web application logs its users in once, and recognizes them with a cookie on the next requests. The library stores the user in the session of your HTTP adapter (no passport needed). These setups are tested: express with express-session, fastify with @fastify/session or @fastify/secure-session ([sessions.e2e.spec.ts](https://github.com/Pop-Code/nestjs-authentication/blob/master/test/e2e/sessions.e2e.spec.ts)).
 
 ## Setup
+
+### express
 
 ```bash
 npm install express-session
@@ -23,6 +25,48 @@ app.use(
     }),
 );
 ```
+
+### fastify, with a session store
+
+[@fastify/session](https://github.com/fastify/session) keeps the sessions in a store (memory by default, Redis... in production), like express-session:
+
+```bash
+npm install @fastify/cookie @fastify/session
+```
+
+```ts
+// main.ts
+import fastifyCookie from '@fastify/cookie';
+import fastifySession from '@fastify/session';
+
+const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter());
+await app.register(fastifyCookie);
+await app.register(fastifySession, {
+    secret: process.env.SESSION_SECRET, // at least 32 characters
+    cookie: { httpOnly: true, secure: true, sameSite: 'lax' },
+    // store: a Redis or database store in production
+});
+```
+
+### fastify, in an encrypted cookie
+
+[@fastify/secure-session](https://github.com/fastify/fastify-secure-session) keeps the whole session in an encrypted cookie: no store to run. Keep the session small (the user is stored as `{ sub, namespace }`).
+
+```bash
+npm install @fastify/secure-session
+```
+
+```ts
+import fastifySecureSession from '@fastify/secure-session';
+
+await app.register(fastifySecureSession, {
+    secret: process.env.SESSION_SECRET, // at least 32 characters
+    salt: process.env.SESSION_SALT, // 16 characters
+    cookie: { path: '/', httpOnly: true, secure: true, sameSite: 'lax' },
+});
+```
+
+A cookie session cannot be revoked on the server: a logout clears the cookie of the browser, but a copy of the old cookie stays valid until it expires. Use a store when you need to revoke sessions.
 
 ## Log in, recognize, log out
 

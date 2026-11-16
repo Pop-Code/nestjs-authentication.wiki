@@ -13,7 +13,7 @@ The user is set on that request, so all the guards, decorators and resolvers of 
 
 ## http (express, fastify)
 
-Nothing to do, with express or fastify. [Sessions](Sessions) use express-session, with the express adapter.
+Nothing to do, with express or fastify. For [sessions](Sessions), use express-session (express), @fastify/session or @fastify/secure-session (fastify).
 
 ## GraphQL
 
