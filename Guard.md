@@ -1,6 +1,42 @@
 # Guard
 
-`AuthGuard` authenticates the request with passport strategies. Create one per route or controller:
+`AuthGuard` authenticates the request with the [strategies](Strategies) and checks the [scopes](Scopes). Use it in two ways.
+
+## Global guard and decorators (recommended)
+
+The `AuthModule` registers `AuthGuard` as a global guard. Configure the routes with decorators, no `@UseGuards()`:
+
+```ts
+AuthModule.forRoot({
+    jwt: { secretOrKey: process.env.JWT_SECRET },
+    // the options of @Auth() when it has none
+    defaults: { strategies: { jwt: {} }, fromSession: true, required: true, exceptionFactory: unauthorized() },
+});
+
+@Auth() // the defaults
+@Controller('orders')
+export class OrderController {
+    @Get()
+    list() {}
+
+    @Get('public')
+    @Public() // authenticates if possible, never rejects
+    publicList(@CurrentUser() user?: User) {}
+
+    @Post('import')
+    @Auth({ strategies: { apikey: {} } }) // overrides the class
+    import() {}
+}
+```
+
+- `@Auth(options)` on a class or a method: the options of the method override the ones of the class, which override the `defaults`.
+- `@Public()`: the request is authenticated when it has credentials (so `@CurrentUser()` works), but never rejected.
+- `@RequireScopes()` / `@RequireAnyScope()`: see [Scopes](Scopes).
+- The global guard does nothing on a route without these decorators, unless `globalGuard: true`: then all the routes use the `defaults` (opt out with `@Public()`).
+
+It works on controllers, GraphQL resolvers and websocket gateways.
+
+## Per route
 
 ```ts
 @UseGuards(new AuthGuard({ strategies: { jwt: {} }, fromSession: true, required: true }))
@@ -10,7 +46,7 @@
 
 | Option        | Description                                                                                                                                 |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `strategies`  | the passport strategies to try, in order, with their [authenticate options](https://www.passportjs.org/concepts/authentication/middleware/) |
+| `strategies`  | the [strategies](Strategies) to try, in order, with their options (`session`, `keepSessionInfo`, `scope`, and the options of each strategy) |
 | `fromSession` | restores the user from the session first (requires a session middleware, see [Sessions](Sessions))                                          |
 | `required`    | `true`: rejects the requests that are not authenticated (403). `false` (default): they go through without a user                            |
 
@@ -18,7 +54,7 @@ The first strategy that authenticates the request wins: `request.user` and the [
 
 The guard works on http (express, fastify), GraphQL (including subscriptions), websockets and microservices: see [Transports](Transports).
 
-The strategy options default to `authInfo: true` and `session: false`. Set `session: true` to store the user in the session (typically on a login route):
+The strategy options default to `session: false`. Set `session: true` to store the user in the session (typically on a login route):
 
 ```ts
 // login: stores the user in the session
@@ -34,7 +70,7 @@ The strategy options default to `authInfo: true` and `session: false`. Set `sess
 @UseGuards(new AuthGuard({ strategies: { emailpassword: {}, jwt: {} }, required: true }))
 ```
 
-Any passport strategy registered in passport works, e.g. a `@nestjs/passport` `PassportStrategy(GoogleStrategy, 'google')`.
+Your own strategies and any passport strategy work the same way, see [Strategies](Strategies).
 
 ## Auth info
 
@@ -46,12 +82,7 @@ req.authInfo; // { emailpassword: { namespace: 'default' } }
 
 ## Scopes
 
-The `scope` options of all the guards are collected in `AuthGuard.scopes`, to list the scopes used by the application (e.g. to configure an OAuth client):
-
-```ts
-new AuthGuard({ strategies: { google: { scope: 'email profile' } } });
-[...AuthGuard.scopes.keys()]; // ['email', 'profile']
-```
+See [Scopes](Scopes): `@RequireScopes()`, the granted scopes, and `AuthScopes` to list the scopes of the application.
 
 ## Errors
 

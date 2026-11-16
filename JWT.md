@@ -15,7 +15,9 @@ AuthModule.forRoot({
 });
 ```
 
-The strategy verifies the token, then loads the user of the payload with `AuthService.loadUser(payload)`, i.e. with the auth provider of `payload.namespace` (`default` if not set).
+The strategy verifies the token, then loads the user of the payload with `AuthService.loadUser(payload)`, i.e. with the auth provider of `payload.namespace` (`default` if not set). The `scope` (space separated), `scp` or `scopes` claim gives the [scopes](Scopes) of the request.
+
+Override `validate(payload)` in a subclass to load the user another way.
 
 ## Sign a token
 
@@ -24,7 +26,7 @@ The strategy verifies the token, then loads the user of the payload with `AuthSe
 ```ts
 @Controller('auth')
 export class AuthController {
-    constructor(@Inject(JwtStrategy) private readonly jwt: JwtStrategy) {}
+    constructor(private readonly jwt: JwtStrategy) {}
 
     @Post('token')
     @UseGuards(new AuthGuard({ strategies: { emailpassword: {} }, required: true }))

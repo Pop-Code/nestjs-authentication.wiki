@@ -21,8 +21,10 @@ app.use(
 
 ## How it works
 
+Sessions are native (no passport needed), and use the format of passport (`session.passport.user`), so the sessions created by passport keep working. Change the property with the `sessionKey` option.
+
 - a guard with a strategy option `session: true` stores `user.authSerialize()` in the session on success
-- a guard with `fromSession: true` loads the user back with `AuthService.loadUser(payload)`, i.e. with the auth provider of `payload.namespace`
+- a guard with `fromSession: true` loads the user back with the `session` strategy: `AuthService.loadUser(payload)`, i.e. with the auth provider of `payload.namespace`
 - if the user or its provider does not exist anymore, the user is removed from the session and the request is not authenticated
 - other errors (database down...) are thrown
 
@@ -44,18 +46,20 @@ Since passport 0.6, logging in regenerates the session (a new session id), so th
 
 ## Logout
 
-`req.logOut()` takes a callback (passport >= 0.6):
+`sessionLogOut(request)` removes the user from the session and regenerates it. The guard also adds `req.logIn()`, `req.logOut()` and `req.isAuthenticated()`, compatible with passport (callback):
 
 ```ts
 @Post('logout')
 @HttpCode(200)
 @UseGuards(new AuthGuard({ strategies: {}, fromSession: true, required: true }))
 async logout(@Req() req: Request) {
-    await new Promise<void>((resolve, reject) => req.logOut((err) => (err ? reject(err) : resolve())));
+    await sessionLogOut(req);
     return { success: true };
 }
 ```
 
-## Custom serializer
+## Log in from code
 
-`UserSerializer` is a `@nestjs/passport` `PassportSerializer`. To change what is stored, implement `authSerialize()` in your users, or extend `UserSerializer` and override `serializeUser()` / `deserializeUser()`.
+`sessionLogIn(request, user.authSerialize(), { keepSessionInfo })` stores a user in the session, e.g. after a sign up or a magic link.
+
+To change what is stored, implement `authSerialize()` in your users. To change how it is loaded, register your own `session` strategy (see [Strategies](Strategies)).

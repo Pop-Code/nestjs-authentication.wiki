@@ -1,6 +1,6 @@
 # Transports
 
-The same guard and the same strategies work on every transport. A **transport** turns the execution context into the request that passport reads (`headers`, `query`, `body`, `session`):
+The same guard and the same strategies work on every transport. A **transport** turns the execution context into the request the strategies read (`headers`, `query`, `body`, `session`):
 
 | Transport | Context                                      | Where the credentials come from                                                                                            |
 | --------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |

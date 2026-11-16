@@ -3,12 +3,14 @@
 ## Install
 
 ```bash
-npm install nestjs-authentication @nestjs/passport passport
+npm install nestjs-authentication
 # for login sessions
 npm install express-session
+# optional: passport strategies (OAuth providers, SAML, LDAP...)
+npm install passport
 ```
 
-`@nestjs/common`, `@nestjs/core`, `@nestjs/passport` and `passport` are peer dependencies: your application provides them, so there is only one passport instance.
+`@nestjs/common` and `@nestjs/core` are peer dependencies. passport is optional: the built-in strategies do not use it.
 
 ## Configure the module
 
@@ -18,8 +20,7 @@ Configure the module once, in the root module. It is global.
 // app.module.ts
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { ExtractJwt } from 'passport-jwt';
-import { AuthModule, ScryptEncryptor } from 'nestjs-authentication';
+import { AuthModule, ExtractJwt, ScryptEncryptor } from 'nestjs-authentication';
 
 @Module({
     imports: [
@@ -109,21 +110,21 @@ When you create a user, store `await encryptor.encrypt(password)` in `passwordEn
 
 ```ts
 // auth.controller.ts
-import { Controller, Get, Post, UseGuards } from '@nestjs/common';
-import { AuthGuard, CurrentUser } from 'nestjs-authentication';
+import { Controller, Get, Post } from '@nestjs/common';
+import { Auth, CurrentUser } from 'nestjs-authentication';
 
 @Controller('auth')
 export class AuthController {
     // email and password in the body: logs the user in and stores it in the session
     @Post('login')
-    @UseGuards(new AuthGuard({ strategies: { emailpassword: { session: true } }, required: true }))
+    @Auth({ strategies: { emailpassword: { session: true } }, required: true })
     login(@CurrentUser() user: User) {
         return user;
     }
 
     // the user of the session, 403 if there is none
     @Get('me')
-    @UseGuards(new AuthGuard({ strategies: {}, fromSession: true, required: true }))
+    @Auth({ strategies: {}, fromSession: true, required: true })
     me(@CurrentUser() user: User) {
         return user;
     }
