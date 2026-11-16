@@ -1,55 +1,120 @@
 # Testing
 
-The code of this page runs in the test suite of the library ([testing.e2e.spec.ts](https://github.com/Pop-Code/nestjs-authentication/blob/master/test/e2e/testing.e2e.spec.ts)).
+How to test the routes and the services of an application that uses the library. The code runs in [testing.e2e.spec.ts](https://github.com/Pop-Code/nestjs-authentication/blob/master/test/docs/testing.e2e.spec.ts).
 
-## End-to-end tests with a real token
+## Test a route with a real token
 
-Create the application with the real `AuthModule`, and sign a token for a test user:
+Start the real application, create a user, and sign a token for it with the `JwtStrategy`:
 
 ```ts
-const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
-const app = await module.createNestApplication().init();
+// orders.e2e.spec.ts
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { JwtStrategy } from 'nestjs-authentication';
+import request from 'supertest';
 
-const token = app.get(JwtStrategy).signUser(user);
+import { AppModule } from '../src/app.module';
+import { UsersService } from '../src/users/users.service';
 
-await request(app.getHttpServer()).get('/orders').set('Authorization', `Bearer ${token}`).expect(200);
-await request(app.getHttpServer()).get('/orders').expect(401);
+describe('GET /orders', () => {
+    let app: INestApplication;
+    let token: string;
+
+    beforeAll(async () => {
+        const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+        app = await module.createNestApplication().init();
+        const user = await app.get(UsersService).register('john@example.com', 'secret');
+        token = app.get(JwtStrategy).signUser(user);
+    });
+    afterAll(async () => await app.close());
+
+    it('returns the orders of the user', async () => {
+        await request(app.getHttpServer())
+            .get('/orders')
+            .set('Authorization', `Bearer ${token}`)
+            .expect(200)
+            .expect({ owner: 'john@example.com' });
+    });
+
+    it('rejects a request without token', async () => {
+        await request(app.getHttpServer()).get('/orders').expect(401);
+    });
+});
 ```
 
-The user must exist for the [auth provider](Auth-Providers): create it in the test database, or use a `MemoryUserProvider` in the test module.
+This tests everything, including how your users are loaded. In tests, a cheaper scrypt makes the passwords fast to hash: `new ScryptEncryptor({ cost: 2 ** 10 })`.
 
 ## Replace a strategy
 
-Register a fake strategy with the name of the real one: it replaces it. Here, the `x-test-user` header logs a user in:
+When creating users is slow or complex, replace the `jwt` strategy with a fake one: a strategy registered with the name of a built-in one replaces it. Here, the `x-test-user` header logs a user in:
 
 ```ts
-const fakeJwt: AuthStrategy = {
+// orders.e2e.spec.ts
+import { AuthModule, AuthStrategy } from 'nestjs-authentication';
+
+import { User } from '../src/users/user';
+
+const john = new User('1', 'john@example.com', '');
+
+const fakeJwt: AuthStrategy<User> = {
     name: 'jwt',
     authenticate: async ({ request }) =>
-        request.headers['x-test-user'] === 'john' ? { user: john, namespace: 'default' } : undefined,
+        request.headers['x-test-user'] === 'john' ? { user: john, scopes: ['orders:read'] } : undefined,
 };
 
-@Module({
+const module = await Test.createTestingModule({
     imports: [AppModule, AuthModule.registerStrategies([{ provide: 'FAKE_JWT', useValue: fakeJwt }])],
-})
-class TestModule {}
+}).compile();
+const app = await module.createNestApplication().init();
 
 await request(app.getHttpServer()).get('/orders').set('x-test-user', 'john').expect(200);
 ```
 
-Add `scopes: [...]` to the result to test the [scopes](Scopes).
+Change the `scopes` of the fake result to test the [scopes](Scopes) of your routes.
 
-## Unit tests of services
+## Test a service that reads the current user
 
-A service that uses the `AuthContextService` runs as a user with `runWithAuthContext()`:
+A service that uses the `AuthContextService` (see [The current user](Auth-Context)) runs as a user with `runWithAuthContext()`; no application needed:
 
 ```ts
-const orders = new OrderService(new AuthContextService<User>());
+// orders/orders.service.ts
+import { Injectable } from '@nestjs/common';
+import { AuthContextService } from 'nestjs-authentication';
 
-const order = runWithAuthContext({ user: john, strategy: 'test', transport: 'test' }, () => orders.create('book'));
-expect(order.owner).toBe(john.email);
+import { User } from '../users/user';
 
-expect(() => orders.create('book')).toThrow('Unauthorized'); // no user
+@Injectable()
+export class OrdersService {
+    constructor(private readonly auth: AuthContextService<User>) {}
+
+    create(item: string) {
+        return { item, owner: this.auth.getUserOrFail().email };
+    }
+}
+```
+
+```ts
+// orders.service.spec.ts
+import { AuthContextService, runWithAuthContext } from 'nestjs-authentication';
+
+import { OrdersService } from '../src/orders/orders.service';
+import { User } from '../src/users/user';
+
+describe('OrdersService', () => {
+    const john = new User('1', 'john@example.com', '');
+    const orders = new OrdersService(new AuthContextService<User>());
+
+    it('creates an order for the current user', () => {
+        const order = runWithAuthContext({ user: john, strategy: 'test', transport: 'test' }, () =>
+            orders.create('book'),
+        );
+        expect(order).toEqual({ item: 'book', owner: 'john@example.com' });
+    });
+
+    it('fails without a user', () => {
+        expect(() => orders.create('book')).toThrow('Unauthorized');
+    });
+});
 ```
 
 ---

@@ -1,6 +1,6 @@
 # Sessions
 
-A web application logs its users in once, and recognizes them with a cookie on the next requests. The library stores the user in the session of your HTTP adapter (no passport needed). These setups are tested: express with express-session, fastify with @fastify/session or @fastify/secure-session ([sessions.e2e.spec.ts](https://github.com/Pop-Code/nestjs-authentication/blob/master/test/e2e/sessions.e2e.spec.ts)).
+A web application logs its users in once, and recognizes them with a cookie on the next requests. The library stores the user in the session of your HTTP adapter (no passport needed). These setups are tested: express with express-session, fastify with @fastify/session or @fastify/secure-session ([sessions.e2e.spec.ts](https://github.com/Pop-Code/nestjs-authentication/blob/master/test/docs/sessions.e2e.spec.ts)).
 
 ## Setup
 
@@ -12,7 +12,10 @@ npm install express-session
 
 ```ts
 // main.ts
+import { NestFactory } from '@nestjs/core';
 import session from 'express-session';
+
+import { AppModule } from './app.module';
 
 const app = await NestFactory.create(AppModule);
 app.use(
@@ -24,6 +27,7 @@ app.use(
         // store: a Redis or database store in production (the default store is in memory)
     }),
 );
+await app.listen(3000);
 ```
 
 ### fastify, with a session store
@@ -38,6 +42,10 @@ npm install @fastify/cookie @fastify/session
 // main.ts
 import fastifyCookie from '@fastify/cookie';
 import fastifySession from '@fastify/session';
+import { NestFactory } from '@nestjs/core';
+import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+
+import { AppModule } from './app.module';
 
 const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter());
 await app.register(fastifyCookie);
@@ -46,6 +54,7 @@ await app.register(fastifySession, {
     cookie: { httpOnly: true, secure: true, sameSite: 'lax' },
     // store: a Redis or database store in production
 });
+await app.listen(3000);
 ```
 
 ### fastify, in an encrypted cookie
@@ -57,13 +66,20 @@ npm install @fastify/secure-session
 ```
 
 ```ts
+// main.ts
 import fastifySecureSession from '@fastify/secure-session';
+import { NestFactory } from '@nestjs/core';
+import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 
+import { AppModule } from './app.module';
+
+const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter());
 await app.register(fastifySecureSession, {
     secret: process.env.SESSION_SECRET, // at least 32 characters
     salt: process.env.SESSION_SALT, // 16 characters
     cookie: { path: '/', httpOnly: true, secure: true, sameSite: 'lax' },
 });
+await app.listen(3000);
 ```
 
 A cookie session cannot be revoked on the server: a logout clears the cookie of the browser, but a copy of the old cookie stays valid until it expires. Use a store when you need to revoke sessions.
@@ -71,58 +87,107 @@ A cookie session cannot be revoked on the server: a logout clears the cookie of 
 ## Log in, recognize, log out
 
 ```ts
+// auth.controller.ts
+import { Controller, Get, HttpCode, Post, Req } from '@nestjs/common';
+import { Auth, CurrentUser, sessionLogOut } from 'nestjs-authentication';
+
+import { User } from './users/user';
+
 @Controller('auth')
 export class AuthController {
     // checks the email and the password, and stores the user in the session
     @Post('login')
+    @HttpCode(200)
     @Auth({ strategies: { emailpassword: { session: true } }, required: true })
     login(@CurrentUser() user: User) {
-        return { id: user.id };
+        return { email: user.email };
     }
 
-    // the user of the session
+    // the user of the session cookie
     @Get('me')
     @Auth({ strategies: {}, fromSession: true, required: true })
     me(@CurrentUser() user: User) {
-        return user;
+        return { email: user.email };
     }
 
     @Post('logout')
     @HttpCode(200)
     @Auth({ strategies: {}, fromSession: true, required: true })
-    async logout(@Req() request: Request) {
+    async logout(@Req() request: any) {
         await sessionLogOut(request);
         return { success: true };
     }
 }
 ```
 
-- `session: true` on a strategy stores the user in the session when it authenticates the request. Any strategy works: `emailpassword`, `jwt`, a passport OAuth strategy...
-- `fromSession: true` tries the user of the session first. Combine it with other strategies to accept a cookie or a token: `{ strategies: { jwt: {} }, fromSession: true }`.
-- `sessionLogOut(request)` removes the user from the session. `request.logOut(callback)` (passport style) works too.
+```bash
+curl -c cookies.txt -X POST localhost:3000/auth/login -H 'content-type: application/json' \
+     -d '{"email":"john@example.com","password":"s3cret!"}'
+# 200 {"email":"john@example.com"}, and a session cookie
+
+curl -b cookies.txt localhost:3000/auth/me
+# 200 {"email":"john@example.com"}
+
+curl -b cookies.txt -X POST localhost:3000/auth/logout
+# 200 {"success":true}
+
+curl -b cookies.txt localhost:3000/auth/me
+# 403 (no user in the session anymore)
+```
+
+- `session: true` on a strategy stores the user in the session when this strategy authenticates the request. It works with any strategy: `emailpassword`, `jwt`, a [passport](Passport-Strategies) OAuth strategy...
+- `fromSession: true` reads the user of the session first. `strategies: {}` means: only the session. Combine them to accept a session cookie **or** a token: `@Auth({ strategies: { jwt: {} }, fromSession: true })`.
+- `sessionLogOut(request)` removes the user from the session. `request.logOut(callback)`, the passport style, works too.
 
 ## What is stored
 
-The session stores `{ sub, namespace }`, built by the [auth provider](Auth-Providers), under `session.passport.user` (the place passport uses, so sessions created with 0.4 keep working). On each request the user is loaded again with `findById()`: if it does not exist anymore, it is removed from the session and the request is not authenticated.
+The session stores `{ sub, namespace }` (see [Concepts](Concepts)) under `session.passport.user`, the place passport uses: a session created by a passport application keeps working. Change the property with the `sessionKey` module option.
 
-Change the session property with the `sessionKey` module option.
+On each request, the user is loaded again with `findById()`. If it does not exist anymore, it is removed from the session, and the request is not authenticated.
 
 ## Session fixation
 
-A login regenerates the session (a new id), so an attacker cannot fix the session id before the login. The data stored in the session before the login is lost; keep it with `keepSessionInfo: true`:
+A login regenerates the session: it gets a new id, so an attacker cannot give a session id to a victim before the login and reuse it after. The data stored in the session before the login (a cart...) is lost, unless you keep it with `keepSessionInfo: true`:
 
 ```ts
 @Auth({ strategies: { emailpassword: { session: true, keepSessionInfo: true } }, required: true })
 ```
 
-## Log in from code
+## Log in from your code
 
 After a sign up, a magic link or an invitation, log the user in yourself:
 
 ```ts
-await sessionLogIn(request, authService.serializeUser(user));
+// auth.controller.ts
+import { Body, Controller, Post, Req } from '@nestjs/common';
+import { AuthService, sessionLogIn } from 'nestjs-authentication';
+
+import { UsersService } from './users/users.service';
+
+@Controller('auth')
+export class SignUpController {
+    constructor(
+        private readonly users: UsersService,
+        private readonly auth: AuthService,
+    ) {}
+
+    @Post('signup')
+    async signUp(@Req() request: any, @Body() body: { email: string; password: string }) {
+        const user = await this.users.register(body.email, body.password);
+        await sessionLogIn(request, this.auth.serializeUser(user));
+        return { id: user.id };
+    }
+}
 ```
+
+## Common problems
+
+| Symptom                                      | Cause                                                                         |
+| -------------------------------------------- | ----------------------------------------------------------------------------- |
+| 500 `Login sessions require session support` | no session middleware: see [Setup](#setup)                                    |
+| logged out after each restart                | the default stores keep the sessions in memory: use a Redis or database store |
+| the cookie is not sent back by the browser   | `cookie.secure: true` needs https; `sameSite` blocks cross-site requests      |
 
 ---
 
-**Previous:** [Tokens (JWT)](JWT) · **Next:** [Scopes and roles](Scopes)
+**Previous:** [Identity providers](Identity-Providers) · **Next:** [Custom strategies](Custom-Strategies)

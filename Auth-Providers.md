@@ -1,57 +1,21 @@
 # Users
 
-The strategies read credentials (an email and a password, a token, a session). An **auth provider** turns them into a user: it finds the user with your functions, and checks the password. Your users keep their own shape.
+This page shows how the library finds your users: with an **auth provider** that calls your code. Your users keep their own shape: no interface to implement, no base class.
 
-## Email and password users
+The code runs in [users.e2e.spec.ts](https://github.com/Pop-Code/nestjs-authentication/blob/master/test/docs/users.e2e.spec.ts).
 
-`EmailPasswordAuthProvider` handles the users who log in with an email and a password. Give it the functions that find and read your users:
+## The users of the app
 
-```ts
-AuthModule.registerAuthProviders(
-    [
-        {
-            provide: 'USERS_AUTH_PROVIDER',
-            inject: [ENCRYPTOR, UserRepository],
-            useFactory: (encryptor: IEncryptor, users: UserRepository) =>
-                new EmailPasswordAuthProvider<UserEntity>({
-                    encryptor,
-                    findById: (id) => users.findOneBy({ id }),
-                    findByEmail: (email) => users.findOneBy({ email }),
-                    getId: (user) => user.id,
-                    getPasswordHash: (user) => user.passwordHash,
-                    // optional: stores a new hash when the encryptor says the old one is outdated
-                    updatePasswordHash: (user, passwordHash) => users.update(user.id, { passwordHash }),
-                }),
-        },
-    ],
-    [UserModule], // the modules that provide the dependencies (UserRepository)
-);
-```
-
-| Option               | Description                                                                                    | Default                                       |
-| -------------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| `encryptor`          | checks the passwords: inject `ENCRYPTOR`, see [Passwords](Encryptor)                           | required                                      |
-| `findById`           | returns the user of an id (a token or a session), or `undefined`                               | required                                      |
-| `findByEmail`        | returns the user of an email (a login), or `undefined`                                         | required                                      |
-| `getId`              | returns the id of a user, stored in the tokens and the sessions                                | `user._id ?? user.id`                         |
-| `getPasswordHash`    | returns the stored hash of a user                                                              | `user.passwordEncrypted ?? user.passwordHash` |
-| `updatePasswordHash` | stores a new hash (see [Migrate the stored passwords](Encryptor#migrate-the-stored-passwords)) | none                                          |
-| `namespace`          | the namespace of these users, see below                                                        | `default`                                     |
-
-What happens:
-
-| Request                      | Your function called | Then                                                    |
-| ---------------------------- | -------------------- | ------------------------------------------------------- |
-| login: `{ email, password }` | `findByEmail(email)` | the password is checked against `getPasswordHash(user)` |
-| a token or a session         | `findById(sub)`      | none: the token or the session was already verified     |
-
-The tokens and the sessions store `{ sub: getId(user), namespace }`. The ids are stored as JSON: an `ObjectId` comes back as a string.
-
-## Namespaces
-
-Each auth provider has a **namespace**. Use several to have users and admins in different tables, or different rules:
+The [Getting started](Getting-Started) app registers one auth provider:
 
 ```ts
+// app.module.ts
+import { AuthModule, EmailPasswordAuthProvider, ENCRYPTOR, IEncryptor } from 'nestjs-authentication';
+
+import { User } from './users/user';
+import { UsersModule } from './users/users.module';
+import { UsersService } from './users/users.service';
+
 AuthModule.registerAuthProviders(
     [
         {
@@ -62,83 +26,147 @@ AuthModule.registerAuthProviders(
                     encryptor,
                     findById: (id) => users.findById(id),
                     findByEmail: (email) => users.findByEmail(email),
+                    getId: (user) => user.id,
+                    getPasswordHash: (user) => user.passwordHash,
+                    updatePasswordHash: (user, hash) => users.updatePasswordHash(user, hash),
                 }),
         },
+    ],
+    [UsersModule], // the modules that provide the injected services
+);
+```
+
+`registerAuthProviders()` takes NestJS providers, so the auth provider can use your services. The second argument lists the modules of these services.
+
+## What EmailPasswordAuthProvider calls
+
+| When                                               | It calls               | Then                                                       |
+| -------------------------------------------------- | ---------------------- | ---------------------------------------------------------- |
+| a login (`POST /auth/login` with email + password) | `findByEmail(email)`   | checks the password against `getPasswordHash(user)`        |
+| a request with a token, or a session               | `findById(id)`         | nothing else: the token or the session is already verified |
+| a token or a session is created                    | `getId(user)`          | stores `{ sub: id, namespace: 'default' }`                 |
+| a login with an outdated hash                      | `updatePasswordHash()` | see [Passwords](Encryptor#migrate-the-stored-passwords)    |
+
+Your functions return the user, or `undefined` when there is none. They receive only an id or an email: never the password, never the whole token.
+
+| Option               | Required | Default                                       |
+| -------------------- | -------- | --------------------------------------------- |
+| `encryptor`          | yes      |                                               |
+| `findById`           | yes      |                                               |
+| `findByEmail`        | yes      |                                               |
+| `getId`              | no       | `user._id ?? user.id`                         |
+| `getPasswordHash`    | no       | `user.passwordEncrypted ?? user.passwordHash` |
+| `updatePasswordHash` | no       | none: the outdated hashes are kept            |
+| `namespace`          | no       | `default`                                     |
+
+The ids are stored in the tokens and the sessions as JSON: a Mongo `ObjectId` comes back as a string in `findById()`.
+
+## Users and admins: namespaces
+
+When two kinds of users live in different places (or have different rules), give each one its auth provider, with a **namespace**. Here, the admins have another shape and are kept in memory:
+
+```ts
+// admins/admins.module.ts
+import { Module } from '@nestjs/common';
+import { MemoryUserProvider } from 'nestjs-authentication';
+
+export interface Admin {
+    uuid: string;
+    login: string;
+    hash: string;
+}
+
+export const ADMINS = 'ADMINS';
+
+@Module({
+    providers: [
+        {
+            provide: ADMINS,
+            useFactory: () => new MemoryUserProvider<Admin>({ getId: (a) => a.uuid, getEmail: (a) => a.login }),
+        },
+    ],
+    exports: [ADMINS],
+})
+export class AdminsModule {}
+```
+
+```ts
+// app.module.ts
+import {
+    AuthModule,
+    EmailPasswordAuthProvider,
+    ENCRYPTOR,
+    IEncryptor,
+    MemoryUserProvider,
+} from 'nestjs-authentication';
+
+import { Admin, ADMINS, AdminsModule } from './admins/admins.module';
+
+AuthModule.registerAuthProviders(
+    [
         {
             provide: 'ADMINS_AUTH_PROVIDER',
-            inject: [ENCRYPTOR, AdminsService],
-            useFactory: (encryptor: IEncryptor, admins: AdminsService) =>
+            inject: [ENCRYPTOR, ADMINS],
+            useFactory: (encryptor: IEncryptor, admins: MemoryUserProvider<Admin>) =>
                 new EmailPasswordAuthProvider<Admin>({
                     namespace: 'admin',
                     encryptor,
                     findById: (id) => admins.findById(id),
                     findByEmail: (email) => admins.findByEmail(email),
+                    getId: (admin) => admin.uuid,
+                    getPasswordHash: (admin) => admin.hash,
                 }),
         },
     ],
-    [UsersModule, AdminsModule],
+    [AdminsModule],
 );
 ```
 
-The namespace of a request is:
-
-- on login: the `namespace` query parameter or body field (`POST /auth/login?namespace=admin`)
-- with a token or a session: the `namespace` of its payload (set when it was created)
-- `default` when there is none
-
-An unknown namespace returns a 404 on login. In a session, the user is logged out. `@CurrentAuth()` gives the namespace of the request.
-
-## Users in memory
-
-`MemoryUserProvider` keeps users in a `Map`: for tests, prototypes and a few static users. It has `findById()` and `findByEmail()`, and reads your users with accessors:
+The login route gives the namespace of the user to its token:
 
 ```ts
-const users = new MemoryUserProvider<Account>({ getId: (a) => a.uuid, getEmail: (a) => a.login });
-users.registerUser(account);
+// auth.controller.ts
+import { Controller, Get, Post } from '@nestjs/common';
+import { Auth, AuthContext, CurrentAuth, CurrentUser, JwtStrategy } from 'nestjs-authentication';
 
-new EmailPasswordAuthProvider<Account>({
-    encryptor,
-    findById: (id) => users.findById(id),
-    findByEmail: (email) => users.findByEmail(email),
-    getId: (a) => a.uuid,
-    getPasswordHash: (a) => a.hash,
-});
-```
+@Controller('auth')
+export class AuthController {
+    constructor(private readonly jwt: JwtStrategy) {}
 
-## Other users: your own auth provider
-
-For users without a password (API clients, users of an external directory...), implement `IAuthProvider`:
-
-```ts
-@Injectable()
-export class ApiClientAuthProvider implements IAuthProvider<ApiClient> {
-    constructor(private readonly clients: ApiClientRepository) {}
-
-    getName() {
-        return 'api';
+    // POST /auth/login for the users, POST /auth/login?namespace=admin for the admins
+    @Post('login')
+    @Auth({ strategies: { emailpassword: {} } })
+    login(@CurrentUser() user: unknown, @CurrentAuth() auth: AuthContext) {
+        return { token: this.jwt.signUser(user, { namespace: auth.namespace, expiresIn: '1h' }) };
     }
 
-    // a token or a session payload: returns the client, or undefined
-    async loadUser(payload: Record<string, any>) {
-        const client = await this.clients.findById(payload.sub);
-        return client?.enabled ? client : undefined;
-    }
-
-    // what tokens and sessions store for a client
-    serializeUser(client: ApiClient) {
-        return { sub: client.id, namespace: 'api' };
+    @Get('me')
+    @Auth()
+    me(@CurrentAuth() auth: AuthContext) {
+        return { namespace: auth.namespace };
     }
 }
 ```
 
-`loadUser()` returns the user, or `undefined` (the authentication fails). `serializeUser()` is needed to store the user in a session or sign a token with `signUser()`. If your users implement `authSerialize()`, it is used instead.
-
-Load or serialize a user yourself with the `AuthService`:
-
-```ts
-const user = await authService.loadUser({ sub: '42', namespace: 'admin' });
-const payload = authService.serializeUser(user, 'admin'); // { sub: '42', namespace: 'admin' }
+```bash
+curl -X POST localhost:3000/auth/login -H 'content-type: application/json' \
+     -d '{"email":"john@example.com","password":"user-secret"}'                         # a user
+curl -X POST 'localhost:3000/auth/login?namespace=admin' -H 'content-type: application/json' \
+     -d '{"email":"admin@example.com","password":"admin-secret"}'                       # an admin
 ```
+
+- The namespace of a login is the `namespace` query parameter or body field; `default` when there is none.
+- An admin cannot log in as a user, and a user not as an admin: each namespace only looks in its own place (401).
+- An unknown namespace returns a 404.
+- The token stores the namespace (`{ sub, namespace: 'admin' }`), so the next requests are loaded by the right auth provider.
+
+## Users in memory
+
+`MemoryUserProvider` keeps users in a `Map`: for tests, demos and a few fixed users. It has `findById()`, `findByEmail()` and `registerUser()`, and reads your users with `getId` / `getEmail` (default: `_id ?? id` and `email`).
+
+## Users without a password
+
+API clients, or the users of an [identity provider](Identity-Providers), have no password. Implement `IAuthProvider` yourself: see [Identity providers](Identity-Providers#3-load-your-users) for a complete example.
 
 ---
 

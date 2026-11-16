@@ -1,61 +1,61 @@
 # nestjs-authentication
 
-Authentication for [NestJS](https://nestjs.com) 12. Log users in with an email and a password, a token or a session, protect routes with a decorator, and read the current user anywhere. Your users keep their own shape, and it works the same on http (express, fastify), GraphQL, websockets and microservices. [passport](https://www.passportjs.org) strategies (Google, GitHub, SAML...) work too, but passport is optional.
+Authentication for [NestJS](https://nestjs.com) 12.
+
+- Log users in with an **email and a password**, a **token** (JWT), a **session** cookie, an **API key**, or an **identity provider** (Auth0, Cognito, Keycloak, Entra ID, Google...)
+- Protect routes with a decorator, `@Auth()`, and check permissions with `@RequireScopes()`
+- Get the current user with `@CurrentUser()`, or in any service with the `AuthContextService`
+- The same decorators on **http** (express, fastify), **GraphQL**, **WebSockets** and **microservices**
+- Your users keep their own shape: you say how to find them
+- [passport](https://www.passportjs.org) strategies work too, but passport is optional
 
 ```ts
+import { Controller, Get } from '@nestjs/common';
+import { Auth, CurrentUser, RequireScopes } from 'nestjs-authentication';
+
+import { User } from './users/user';
+
 @Controller('orders')
-export class OrderController {
+export class OrdersController {
     @Get()
-    @Auth() // a valid token, or 401
-    @RequireScopes('orders:read')
-    list(@CurrentUser() user: User) {}
+    @Auth() // a valid token, else 401
+    @RequireScopes('orders:read') // and the orders:read permission, else 403
+    list(@CurrentUser() user: User) {
+        return { owner: user.email, orders: [] };
+    }
 }
 ```
 
 ## Where to start
 
-**New here?** Follow [Getting started](Getting-Started): in a few minutes you have register, login and a protected route.
+1. [Getting started](Getting-Started): a working API with register, login and a protected route, in a few minutes.
+2. [Concepts](Concepts): the few words used in this documentation (strategy, auth provider, namespace...).
+3. Then the guide of what you need:
 
-**Looking for something specific?**
+| I want to...                                                    | Read                                       |
+| --------------------------------------------------------------- | ------------------------------------------ |
+| protect routes, make some public, choose 401 or 403             | [Protect routes](Guard)                    |
+| load my users from my database, have users and admins           | [Users](Auth-Providers)                    |
+| hash the passwords, use bcrypt or argon2, migrate old hashes    | [Passwords](Encryptor)                     |
+| issue and verify tokens                                         | [Tokens (JWT)](JWT)                        |
+| accept the tokens of Auth0, Cognito, Keycloak, Entra ID, Google | [Identity providers](Identity-Providers)   |
+| log users in with a cookie, with express or fastify             | [Sessions](Sessions)                       |
+| accept API keys, or any other credentials                       | [Custom strategies](Custom-Strategies)     |
+| use a passport strategy (HTTP Basic, OAuth, SAML...)            | [Passport strategies](Passport-Strategies) |
+| check permissions or roles                                      | [Scopes and roles](Scopes)                 |
+| protect GraphQL queries and subscriptions                       | [GraphQL](GraphQL)                         |
+| protect socket.io or ws gateways                                | [WebSockets](WebSockets)                   |
+| protect microservice message handlers                           | [Microservices](Microservices)             |
+| get the current user in a service or a job                      | [The current user](Auth-Context)           |
+| test my routes and services                                     | [Testing](Testing)                         |
+| see every option                                                | [Configuration](Configuration)             |
 
-| I want to...                                                      | Read                                             |
-| ----------------------------------------------------------------- | ------------------------------------------------ |
-| protect routes, make some public, return 401 instead of 403       | [Protect routes](Guard)                          |
-| load my users from my database, have users and admins             | [Users](Auth-Providers)                          |
-| hash passwords, migrate old hashes, use bcrypt or argon2          | [Passwords](Encryptor)                           |
-| issue tokens, or accept the tokens of Auth0, Cognito, Keycloak... | [Tokens (JWT)](JWT)                              |
-| log users in with a cookie (a web app)                            | [Sessions](Sessions)                             |
-| check permissions or roles                                        | [Scopes and roles](Scopes)                       |
-| add API keys, "Sign in with Google", or any passport strategy     | [Strategies](Strategies)                         |
-| protect GraphQL resolvers, websocket gateways, microservices      | [GraphQL, websockets, microservices](Transports) |
-| get the current user in a service or a job                        | [The current user](Auth-Context)                 |
-| test my routes and services                                       | [Testing](Testing)                               |
-| see every option                                                  | [Configuration](Configuration)                   |
-| upgrade from 0.4                                                  | [Upgrading](Upgrading)                           |
-
-## How it works
-
-```
-request ─► AuthGuard ─► strategies, in order: jwt, emailpassword, session, yours, passport...
-                            │ credentials (token, password, session, API key...)
-                            ▼
-                        auth provider of the namespace ─► your functions: findById, findByEmail...
-                            │ the user                    the encryptor checks the password
-                            ▼
-                        @CurrentUser(), AuthContextService, scopes
-```
-
-1. The **guard** runs on the routes with `@Auth()`. It tries the **strategies** until one authenticates the request.
-2. A **strategy** reads the credentials: a token, a session, an email and a password, an API key...
-3. The **auth provider** of the user's **namespace** (`default`, `admin`...) loads the user with your functions, and checks the password with the **encryptor**.
-4. The user is available with `@CurrentUser()` and the `AuthContextService`, with its **scopes**.
+Every code example of this documentation runs in the test suite of the library ([test/docs](https://github.com/Pop-Code/nestjs-authentication/tree/master/test/docs)).
 
 ## Requirements
 
-| nestjs-authentication | NestJS | passport                 | Node.js  |
-| --------------------- | ------ | ------------------------ | -------- |
-| 0.5.x                 | 12     | optional (0.6, 0.7)      | >= 22.12 |
-| 0.4.x                 | 8      | 0.5 + @nestjs/passport 8 | >= 14    |
+- NestJS 12, Node.js 22.12 or later
+- passport 0.6 or 0.7, only for the [passport strategies](Passport-Strategies)
 
 ## Links
 

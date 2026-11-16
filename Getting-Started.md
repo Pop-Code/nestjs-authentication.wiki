@@ -2,7 +2,7 @@
 
 You will build a small API where users **register**, **log in** to get a token, and call a **protected route**. The users are kept in memory, so you can run it without a database; the last step shows where your database goes.
 
-The complete code of this page runs in the test suite of the library ([getting-started.e2e.spec.ts](https://github.com/Pop-Code/nestjs-authentication/blob/master/test/e2e/getting-started.e2e.spec.ts)), so it stays correct.
+The complete code of this page runs in the test suite of the library ([getting-started.e2e.spec.ts](https://github.com/Pop-Code/nestjs-authentication/blob/master/test/docs/getting-started.e2e.spec.ts)), so it stays correct. The other guides build on this app.
 
 ## 1. Install
 
@@ -210,14 +210,22 @@ Replace the `Map` of `UsersService` with your repository (TypeORM, Prisma, Mongo
 
 ## What's next
 
-| To...                                            | Read                                             |
-| ------------------------------------------------ | ------------------------------------------------ |
-| protect a whole controller, make routes public   | [Protect routes](Guard)                          |
-| log users in with a cookie instead of a token    | [Sessions](Sessions)                             |
-| add permissions to the tokens                    | [Scopes and roles](Scopes)                       |
-| accept the tokens of Auth0, Cognito, Keycloak... | [Tokens (JWT)](JWT#identity-providers-jwks)      |
-| use the same guard on GraphQL or websockets      | [GraphQL, websockets, microservices](Transports) |
+| To...                                            | Read                                         |
+| ------------------------------------------------ | -------------------------------------------- |
+| understand the words used in these pages         | [Concepts](Concepts)                         |
+| protect a whole controller, make routes public   | [Protect routes](Guard)                      |
+| log users in with a cookie instead of a token    | [Sessions](Sessions)                         |
+| add permissions to the tokens, or use roles      | [Scopes and roles](Scopes)                   |
+| accept the tokens of Auth0, Cognito, Keycloak... | [Identity providers](Identity-Providers)     |
+| use the same decorators on GraphQL or WebSockets | [GraphQL](GraphQL), [WebSockets](WebSockets) |
+
+------------------------------------------------ | ------------------------------------------------ |
+| protect a whole controller, make routes public | [Protect routes](Guard) |
+| log users in with a cookie instead of a token | [Sessions](Sessions) |
+| add permissions to the tokens | [Scopes and roles](Scopes) |
+| accept the tokens of Auth0, Cognito, Keycloak... | [Tokens (JWT)](Identity-Providers) |
+| use the same guard on GraphQL or websockets | [GraphQL, websockets, microservices](Transports) |
 
 ---
 
-**Previous:** [Home](Home) · **Next:** [Protect routes](Guard)
+**Previous:** [Home](Home) · **Next:** [Concepts](Concepts)
